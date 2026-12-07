@@ -1,7 +1,7 @@
 {
   "name": "QSM Consensus Guidelines",
   "description": "Quantitative Susceptibility Mapping (QSM) consensus guidelines as reported in https://doi.org/10.1002/mrm.30006.\n\nQSM Consensus Organization Committee, Bilgic, B., Costagli, M., Chan, K. S., Duyn, J., Langkammer, C., ... & ISMRM Electro\u2010Magnetic Tissue Properties Study Group. (2024). Recommended implementation of quantitative susceptibility mapping for clinical research in the brain: a consensus of the ISMRM electro\u2010magnetic tissue properties study group. Magnetic resonance in medicine, 91(5), 1834-1862.",
-  "version": "1.0",
+  "version": "1.1",
   "authors": [
     "QSM Consensus Organization Committee",
     "Ashley Stewart"
@@ -9,7 +9,7 @@
   "acquisitions": {
     "Quantitative Susceptibility Mapping (QSM)": {
       "description": "3D multi-echo gradient-recalled echo (GRE) acquisition for Quantitative Susceptibility Mapping",
-      "detailed_description": "## Quantitative Susceptibility Mapping (QSM)\n\nThis acquisition protocol follows the consensus recommendations from the ISMRM Electro-Magnetic Tissue Properties Study Group (Bilgic et al., 2024) for implementing QSM in clinical brain research.\n\n### Purpose\n\nQSM enables quantitative measurement of tissue magnetic susceptibility, which is useful for:\n- Differentiating between paramagnetic (e.g., hemorrhages, iron) and diamagnetic (e.g., calcifications) tissues\n- Studying iron concentration and myelin content in the brain\n- Investigating neurological diseases including hemorrhagic stroke, multiple sclerosis, Alzheimer's disease, Parkinson's disease, and tumors\n- Presurgical mapping of deep gray nuclei for deep brain stimulation\n\n### Key Acquisition Requirements\n\n**Sequence Type**: RF-spoiled 3D multi-echo GRE with monopolar (fly-back) readout. Monopolar readout avoids geometric mismatch and eddy current-related phase problems between even and odd echoes.\n\n**Echo Times**: \n- Minimum 3 echoes recommended (2 is minimum for separating intrinsic transmit RF phase from magnetic field-induced phase)\n- First TE should be as short as possible\n- Longest TE should approximate the T2* of target tissues\n- Uniform echo spacing (\u0394TE) is required\n\n**Spatial Resolution**: \n- Isotropic voxels of at most 1 mm edge length (non-interpolated at 3T)\n- 3D acquisition to avoid slice-to-slice phase discontinuities\n- Whole brain coverage\n\n**Other Parameters**:\n- Minimum TR given selected TEs\n- Flip angle set to Ernst angle for target tissues\n- Readout bandwidth ~220 Hz/pixel at 3T (two-pixel fat-water shift)\n- Accelerated acquisition (parallel imaging or compressed sensing)\n- Receive coil arrays with at least 12 elements\n\n### Data Requirements\n\nBoth magnitude AND phase images must be saved and exported in DICOM format for each echo time. Phase images are essential for QSM reconstruction.\n\n### Processing Pipeline Overview\n\n1. **Phase Unwrapping & Echo Combination**: Use exact unwrapping methods; combine echoes before background field removal\n2. **Masking**: Brain extraction with phase-quality-based refinement\n3. **Background Field Removal**: V-SHARP or PDF methods\n4. **Dipole Inversion**: Optimization approach with sparsity-based regularization\n5. **Referencing**: Susceptibility values measured relative to specified reference (commonly whole brain)\n\n### Reference\n\nBilgic, B., Costagli, M., Chan, K.S., et al. (2024). Recommended implementation of quantitative susceptibility mapping for clinical research in the brain: A consensus of the ISMRM electro-magnetic tissue properties study group. *Magnetic Resonance in Medicine*, 91(5), 1834-1862. https://doi.org/10.1002/mrm.30006",
+      "detailed_description": "## Quantitative Susceptibility Mapping (QSM)\n\nThis acquisition protocol follows the consensus recommendations from the ISMRM Electro-Magnetic Tissue Properties Study Group (Bilgic et al., 2024) for implementing QSM in clinical brain research.\n\n### Purpose\n\nQSM enables quantitative measurement of tissue magnetic susceptibility, which is useful for:\n- Differentiating between paramagnetic (e.g., hemorrhages, iron) and diamagnetic (e.g., calcifications) tissues\n- Studying iron concentration and myelin content in the brain\n- Investigating neurological diseases including hemorrhagic stroke, multiple sclerosis, Alzheimer's disease, Parkinson's disease, and tumors\n- Presurgical mapping of deep gray nuclei for deep brain stimulation\n\n### Key Acquisition Requirements\n\n**Sequence Type**: RF-spoiled 3D multi-echo GRE with monopolar (fly-back) readout. Monopolar readout avoids geometric mismatch and eddy current-related phase problems between even and odd echoes.\n\n**Echo Times**: \n- Minimum 3 echoes recommended (2 is minimum for separating intrinsic transmit RF phase from magnetic field-induced phase)\n- First TE should be as short as possible\n- Longest TE should approximate the T2* of target tissues\n- Uniform echo spacing (\u0394TE) is required\n\n**Spatial Resolution**: \n- Isotropic voxels of at most 1 mm edge length (non-interpolated at 3T)\n- 3D acquisition to avoid slice-to-slice phase discontinuities\n- Whole brain coverage\n\n**Other Parameters**:\n- Minimum TR given selected TEs\n- Flip angle set to Ernst angle for target tissues\n- Readout bandwidth ~220 Hz/pixel at 3T (two-pixel fat-water shift)\n- Accelerated acquisition (parallel imaging or compressed sensing)\n- Receive coil arrays with at least 12 elements\n\n### Reference Values\n\nFields and series marked as reference record the bridge protocol of the ISMRM EMTP travelling-head study: a 3T, 5-echo, 1 mm isotropic monopolar GRE run on GE, Philips and Siemens scanners. Data that differ from these values are not non-compliant; the rules above decide compliance.\n\n### Data Requirements\n\nBoth magnitude AND phase images must be saved and exported in DICOM format for each echo time. Phase images are essential for QSM reconstruction.\n\n### Processing Pipeline Overview\n\n1. **Phase Unwrapping & Echo Combination**: Use exact unwrapping methods; combine echoes before background field removal\n2. **Masking**: Brain extraction with phase-quality-based refinement\n3. **Background Field Removal**: V-SHARP or PDF methods\n4. **Dipole Inversion**: Optimization approach with sparsity-based regularization\n5. **Referencing**: Susceptibility values measured relative to specified reference (commonly whole brain)\n\n### Reference\n\nBilgic, B., Costagli, M., Chan, K.S., et al. (2024). Recommended implementation of quantitative susceptibility mapping for clinical research in the brain: A consensus of the ISMRM electro-magnetic tissue properties study group. *Magnetic Resonance in Medicine*, 91(5), 1834-1862. https://doi.org/10.1002/mrm.30006",
       "tags": [
         "analysis:qsm",
         "analysis:swi",
@@ -27,9 +27,148 @@
           "value": "3D",
           "vr": "CS",
           "dataType": "string"
+        },
+        {
+          "field": "MagneticFieldStrength",
+          "tag": "0018,0087",
+          "value": 3,
+          "vr": "DS",
+          "dataType": "number",
+          "tolerance": 0.1,
+          "severity": "warning",
+          "notes": "The EMTP bridge protocol is a 3T protocol. The TE and flip-angle rules also use the field strength."
+        },
+        {
+          "field": "RepetitionTime",
+          "tag": "0018,0080",
+          "value": 35,
+          "vr": "DS",
+          "dataType": "number",
+          "tolerance": 1.5,
+          "severity": "warning",
+          "notes": "The EMTP bridge protocol uses TR 35 ms (33.55 ms on one GE scanner, the shortest it allowed). The consensus recommends the minimum TR for the chosen TEs."
+        },
+        {
+          "field": "FlipAngle",
+          "tag": "0018,1314",
+          "value": 15,
+          "vr": "DS",
+          "dataType": "number",
+          "tolerance": 0.5,
+          "severity": "warning",
+          "notes": "The EMTP bridge protocol uses 15\u00b0, close to the Ernst angle for grey and white matter at TR 35 ms and 3T."
+        },
+        {
+          "field": "PixelBandwidth",
+          "tag": "0018,0095",
+          "value": 250,
+          "vr": "DS",
+          "dataType": "number",
+          "tolerance": 6,
+          "severity": "warning",
+          "notes": "The EMTP bridge protocol uses about 250 Hz/pixel (244 Hz/pixel on GE). This is above the ~220 Hz/pixel the consensus suggests at 3T, so the Readout Bandwidth rule gives a warning."
+        },
+        {
+          "field": "PixelSpacing",
+          "tag": "0028,0030",
+          "value": [
+            1,
+            1
+          ],
+          "vr": "DS",
+          "dataType": "list_number",
+          "tolerance": 0.01,
+          "severity": "warning",
+          "notes": "The EMTP bridge protocol uses 1 mm isotropic voxels."
+        },
+        {
+          "field": "SliceThickness",
+          "tag": "0018,0050",
+          "value": 1,
+          "vr": "DS",
+          "dataType": "number",
+          "tolerance": 0.01,
+          "severity": "warning",
+          "notes": "The EMTP bridge protocol uses 1 mm isotropic voxels."
         }
       ],
-      "series": [],
+      "series": [
+        {
+          "name": "TE1",
+          "notes": "Echo 1 of the EMTP bridge protocol: 5 echoes, first TE 5 ms, uniform \u0394TE 6 ms, last TE 29 ms.",
+          "fields": [
+            {
+              "field": "EchoTime",
+              "tag": "0018,0081",
+              "value": 5,
+              "vr": "DS",
+              "dataType": "number",
+              "tolerance": 0.05,
+              "severity": "warning"
+            }
+          ]
+        },
+        {
+          "name": "TE2",
+          "notes": "Echo 2 of the EMTP bridge protocol: 5 echoes, first TE 5 ms, uniform \u0394TE 6 ms, last TE 29 ms.",
+          "fields": [
+            {
+              "field": "EchoTime",
+              "tag": "0018,0081",
+              "value": 11,
+              "vr": "DS",
+              "dataType": "number",
+              "tolerance": 0.05,
+              "severity": "warning"
+            }
+          ]
+        },
+        {
+          "name": "TE3",
+          "notes": "Echo 3 of the EMTP bridge protocol: 5 echoes, first TE 5 ms, uniform \u0394TE 6 ms, last TE 29 ms.",
+          "fields": [
+            {
+              "field": "EchoTime",
+              "tag": "0018,0081",
+              "value": 17,
+              "vr": "DS",
+              "dataType": "number",
+              "tolerance": 0.05,
+              "severity": "warning"
+            }
+          ]
+        },
+        {
+          "name": "TE4",
+          "notes": "Echo 4 of the EMTP bridge protocol: 5 echoes, first TE 5 ms, uniform \u0394TE 6 ms, last TE 29 ms.",
+          "fields": [
+            {
+              "field": "EchoTime",
+              "tag": "0018,0081",
+              "value": 23,
+              "vr": "DS",
+              "dataType": "number",
+              "tolerance": 0.05,
+              "severity": "warning"
+            }
+          ]
+        },
+        {
+          "name": "TE5",
+          "notes": "Echo 5 of the EMTP bridge protocol: 5 echoes, first TE 5 ms, uniform \u0394TE 6 ms, last TE 29 ms.",
+          "fields": [
+            {
+              "field": "EchoTime",
+              "tag": "0018,0081",
+              "value": 29,
+              "vr": "DS",
+              "dataType": "number",
+              "tolerance": 0.05,
+              "severity": "warning"
+            }
+          ]
+        }
+      ],
       "rules": [
         {
           "id": "validate_echo_count",
@@ -161,7 +300,7 @@
           "id": "validate_first_echo",
           "name": "Short First Echo",
           "description": "The first TE (TE1) should be as short as possible.",
-          "implementation": "te1 = value[\"EchoTime\"].dropna().min()\nmax_te = params.get(\"max_first_te\")\nif max_te is not None and te1 > max_te:\n    raise ValidationError(f\"First TE too long ({te1} ms); must be <= {max_te} ms.\")\npref = params.get(\"preferred_first_te\")\nif pref is not None and te1 > pref:\n    raise ValidationWarning(f\"First TE could be shorter ({te1} ms); <= {pref} ms preferred.\")\n",
+          "implementation": "# Allow for TEs stored with rounding (e.g. 5.001 ms for 5 ms).\nTOL = 0.01\nte1 = value[\"EchoTime\"].dropna().min()\nmax_te = params.get(\"max_first_te\")\nif max_te is not None and te1 > max_te + TOL:\n    raise ValidationError(f\"First TE too long ({te1} ms); must be <= {max_te} ms.\")\npref = params.get(\"preferred_first_te\")\nif pref is not None and te1 > pref + TOL:\n    raise ValidationWarning(f\"First TE could be shorter ({te1} ms); <= {pref} ms preferred.\")\n",
           "fields": [
             "EchoTime"
           ],
@@ -201,6 +340,18 @@
                 ]
               },
               "expectedResult": "fail",
+              "description": ""
+            },
+            {
+              "id": "rounded_te_pass",
+              "name": "TE stored as 5.001 ms meets 5 ms preferred",
+              "data": {
+                "EchoTime": [
+                  5.001,
+                  11.001
+                ]
+              },
+              "expectedResult": "pass",
               "description": ""
             }
           ],
@@ -280,8 +431,8 @@
         {
           "id": "validate_image_type",
           "name": "Valid Magnitude/Phase Pairs",
-          "description": "Each EchoTime must have at least one magnitude and phase image.",
-          "implementation": "# Validate magnitude/phase pairs per echo\nfor echo_time, group in value.groupby(\"EchoTime\"):\n    image_types = group[\"ImageType\"]\n\n    # ImageType is list-valued; check components, not the string repr\n    has_magnitude = any(\"M\" in as_list(it) for it in image_types)\n    has_phase = any(\"P\" in as_list(it) for it in image_types)\n\n    if not has_magnitude:\n        raise ValidationError(f\"Echo time {echo_time} ms is missing magnitude image.\")\n\n    if not has_phase:\n        raise ValidationError(f\"Echo time {echo_time} ms is missing phase image.\")\n",
+          "description": "Each EchoTime must have magnitude and phase images, or real and imaginary images.",
+          "implementation": "# Each echo needs magnitude and phase images, or real and imaginary images\n# (GE often exports real/imaginary). ImageType is list-valued; match whole\n# components, not substrings.\nMAGNITUDE, PHASE = {\"M\", \"MAGNITUDE\"}, {\"P\", \"PHASE\"}\nREAL, IMAGINARY = {\"R\", \"REAL\"}, {\"I\", \"IMAGINARY\"}\nfor echo_time, group in value.groupby(\"EchoTime\"):\n    parts = set()\n    for it in group[\"ImageType\"]:\n        parts.update(as_list(it))\n\n    if parts & REAL and parts & IMAGINARY:\n        continue\n\n    if not parts & MAGNITUDE:\n        raise ValidationError(f\"Echo time {echo_time} ms is missing a magnitude image (or a real/imaginary pair).\")\n\n    if not parts & PHASE:\n        raise ValidationError(f\"Echo time {echo_time} ms is missing a phase image (or a real/imaginary pair).\")\n",
           "fields": [
             "ImageType",
             "EchoTime"
@@ -346,6 +497,98 @@
                 ],
                 "EchoTime": [
                   5,
+                  5,
+                  10
+                ]
+              },
+              "expectedResult": "fail",
+              "description": ""
+            },
+            {
+              "id": "real_imag_pass",
+              "name": "Real/imaginary pairs pass",
+              "data": {
+                "ImageType": [
+                  [
+                    "ORIGINAL",
+                    "PRIMARY",
+                    "OTHER",
+                    "REAL"
+                  ],
+                  [
+                    "ORIGINAL",
+                    "PRIMARY",
+                    "OTHER",
+                    "IMAGINARY"
+                  ],
+                  [
+                    "ORIGINAL",
+                    "PRIMARY",
+                    "OTHER",
+                    "REAL"
+                  ],
+                  [
+                    "ORIGINAL",
+                    "PRIMARY",
+                    "OTHER",
+                    "IMAGINARY"
+                  ]
+                ],
+                "EchoTime": [
+                  5,
+                  5,
+                  10,
+                  10
+                ]
+              },
+              "expectedResult": "pass",
+              "description": ""
+            },
+            {
+              "id": "long_tokens_pass",
+              "name": "MAGNITUDE/PHASE tokens pass",
+              "data": {
+                "ImageType": [
+                  [
+                    "ORIGINAL",
+                    "PRIMARY",
+                    "M_FFE",
+                    "MAGNITUDE"
+                  ],
+                  [
+                    "ORIGINAL",
+                    "PRIMARY",
+                    "PHASE MAP",
+                    "PHASE"
+                  ]
+                ],
+                "EchoTime": [
+                  5,
+                  5
+                ]
+              },
+              "expectedResult": "pass",
+              "description": ""
+            },
+            {
+              "id": "real_only_fail",
+              "name": "Real without imaginary fails",
+              "data": {
+                "ImageType": [
+                  [
+                    "ORIGINAL",
+                    "PRIMARY",
+                    "OTHER",
+                    "REAL"
+                  ],
+                  [
+                    "ORIGINAL",
+                    "PRIMARY",
+                    "OTHER",
+                    "REAL"
+                  ]
+                ],
+                "EchoTime": [
                   5,
                   10
                 ]
@@ -458,8 +701,8 @@
         {
           "id": "validate_pixel_bandwidth",
           "name": "Readout Bandwidth",
-          "description": "Use the minimum readout bandwidth which generates acceptable distortions.",
-          "implementation": "pixel_bandwidth = value[\"PixelBandwidth\"].iloc[0]\nfield_strength = value[\"MagneticFieldStrength\"].iloc[0]\nmax_bw = params.get(\"max_bandwidth_hz_px\")\nref_field = params.get(\"reference_field_t\")\nif ref_field is not None and field_strength != ref_field:\n    if params.get(\"warn_at_other_field\"):\n        raise ValidationWarning(f\"PixelBandwidth recommendations are not available at {field_strength}T (defined at {ref_field:g}T).\")\nelif max_bw is not None and pixel_bandwidth > max_bw:\n    at_field = f\" at {ref_field:g}T\" if ref_field is not None else \"\"\n    raise ValidationError(f\"PixelBandwidth should be <= {max_bw:g} Hz/pixel{at_field}. Found {pixel_bandwidth} Hz/pixel.\")\n",
+          "description": "Use the minimum readout bandwidth which generates acceptable distortions. Above ~220 Hz/pixel at 3T gives a warning.",
+          "implementation": "pixel_bandwidth = value[\"PixelBandwidth\"].iloc[0]\nfield_strength = value[\"MagneticFieldStrength\"].iloc[0]\nrec_bw = params.get(\"recommended_bandwidth_hz_px\")\nmax_bw = params.get(\"max_bandwidth_hz_px\")\nref_field = params.get(\"reference_field_t\")\nat_field = f\" at {ref_field:g}T\" if ref_field is not None else \"\"\nif ref_field is not None and field_strength != ref_field:\n    if params.get(\"warn_at_other_field\"):\n        raise ValidationWarning(f\"PixelBandwidth recommendations are not available at {field_strength}T (defined at {ref_field:g}T).\")\nelif max_bw is not None and pixel_bandwidth > max_bw:\n    raise ValidationError(f\"PixelBandwidth must be <= {max_bw:g} Hz/pixel{at_field}. Found {pixel_bandwidth} Hz/pixel.\")\nelif rec_bw is not None and pixel_bandwidth > rec_bw:\n    raise ValidationWarning(f\"PixelBandwidth above the recommended {rec_bw:g} Hz/pixel{at_field}. Found {pixel_bandwidth} Hz/pixel.\")\n",
           "fields": [
             "PixelBandwidth",
             "MagneticFieldStrength"
@@ -481,7 +724,7 @@
             },
             {
               "id": "test_1758693660710",
-              "name": "Fail",
+              "name": "Warning above 220 at 3T",
               "data": {
                 "PixelBandwidth": [
                   300
@@ -490,7 +733,7 @@
                   3
                 ]
               },
-              "expectedResult": "fail",
+              "expectedResult": "warning",
               "description": ""
             },
             {
@@ -506,22 +749,49 @@
               },
               "expectedResult": "warning",
               "description": ""
+            },
+            {
+              "id": "max_fail",
+              "name": "Fails above an optional maximum",
+              "data": {
+                "PixelBandwidth": [
+                  300
+                ],
+                "MagneticFieldStrength": [
+                  3
+                ]
+              },
+              "expectedResult": "fail",
+              "description": "",
+              "params": {
+                "max_bandwidth_hz_px": 280
+              }
             }
           ],
           "parameters": {
-            "max_bandwidth_hz_px": 220,
+            "recommended_bandwidth_hz_px": 220,
+            "max_bandwidth_hz_px": null,
             "reference_field_t": 3.0,
             "warn_at_other_field": true
           },
           "parameterDefinitions": [
             {
-              "name": "max_bandwidth_hz_px",
-              "label": "Maximum bandwidth",
+              "name": "recommended_bandwidth_hz_px",
+              "label": "Recommended bandwidth",
               "type": "number",
               "default": 220,
               "min": 0,
               "unit": "Hz/px",
-              "description": "Fail if PixelBandwidth exceeds this"
+              "description": "Warn if PixelBandwidth exceeds this"
+            },
+            {
+              "name": "max_bandwidth_hz_px",
+              "label": "Maximum bandwidth",
+              "type": "number",
+              "default": null,
+              "min": 0,
+              "unit": "Hz/px",
+              "description": "Fail if PixelBandwidth exceeds this (optional)"
             },
             {
               "name": "reference_field_t",
