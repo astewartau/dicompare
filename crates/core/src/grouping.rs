@@ -5,7 +5,7 @@
 //! step by step, including its group orders and the text of its series
 //! signatures (which decide series numbering).
 
-use crate::table::{fallback, groupby, has_nan, hkey_of, level_repr, level_str, py_str, Dtype, Fail, Res, Table};
+use crate::table::{fallback, groupby, has_nan, hkey_of, level_repr, level_str, py_str, Fail, Res, Table};
 use crate::value::V;
 use indexmap::IndexMap;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -462,6 +462,5 @@ pub fn assign(t: &Table, settings_fields: &[&str], series_fields: &[&str]) -> Re
             }
         }
     }
-    let _ = Dtype::Object;
     Ok(Assigned { patient, acquisition, series, run: runno })
 }

@@ -109,7 +109,7 @@ impl Table {
                 continue;
             }
             let raw: Vec<Option<&V>> = rows.iter().map(|r| r.get(name)).collect();
-            if raw.iter().all(|v| v.map_or(true, is_na_value)) {
+            if raw.iter().all(|v| v.is_none_or(is_na_value)) {
                 continue; // absent, or dropped by dropna(how="all")
             }
             let dtype = infer_dtype(&raw)?;
@@ -168,7 +168,6 @@ fn infer_dtype(raw: &[Option<&V>]) -> Res<Dtype> {
             Some(_) => other = true,
         }
     }
-    let _ = none;
     Ok(if other {
         Dtype::Object
     } else if int && !float && !nan && !none {

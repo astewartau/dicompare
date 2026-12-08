@@ -241,7 +241,7 @@ impl<'a> Parser<'a> {
         loop {
             let k = self.string()?;
             self.expect(b':')?;
-            if keep.map_or(true, |s| s.contains(k.as_str())) {
+            if keep.is_none_or(|s| s.contains(k.as_str())) {
                 let v = self.value()?;
                 set(&mut row, &k, v);
             } else {

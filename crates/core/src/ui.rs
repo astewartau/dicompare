@@ -440,7 +440,7 @@ fn ui_acquisitions(t: &Table, a: &Assigned, available: &[&'static str], timestam
                 series_desc = py_str(&c.cells[r]);
             }
         }
-        let base: String = key.replace(' ', "_").replace('-', "_").replace('/', "_");
+        let base: String = key.replace([' ', '-', '/'], "_");
         let base: String = base.chars().filter(|&c| is_alnum(c) || c == '_').collect();
         let id = if ids.contains(&base) {
             let mut k = 2;
