@@ -292,9 +292,10 @@ def test_preparsed_files_equal():
     pd.testing.assert_frame_equal(got, expected, check_exact=True)
 
 
-def test_nested_frame_sequence_is_read_by_python():
-    """Enhanced frames holding a nested sequence keep pydicom objects in their
-    rows today; the Rust reader hands those files to the Python reader."""
+def test_nested_frame_sequence_is_flattened():
+    """Nested sequences inside enhanced per-frame groups are flattened like
+    those of regular files (DiffusionGradientDirectionSequence becomes
+    DiffusionGradientOrientation), by both readers alike."""
     ds = enhanced()
     nested = Dataset()
     nested.DiffusionGradientOrientation = [1, 0, 0]
@@ -303,12 +304,19 @@ def test_nested_frame_sequence_is_read_by_python():
     diff.DiffusionGradientDirectionSequence = Sequence([nested])
     ds.PerFrameFunctionalGroupsSequence[0].MRDiffusionSequence = Sequence([diff])
     data = write(ds)
-    [(status, _)] = native.load_bytes(["f.dcm"], [data])
-    assert status == 2
-    before = sum(dcm.native_fallbacks.values())
+    [(status, (rows, _))] = native.load_bytes(["f.dcm"], [data])
+    assert status == 0
+    assert rows[0]["DiffusionGradientOrientation"] == [1.0, 0.0, 0.0]
+    assert "DiffusionGradientDirectionSequence" not in rows[0]
+    saved = dcm._native
+    dcm._native = None
+    try:
+        python_rows = dcm._load_one_dicom(data, "f.dcm", True)
+    finally:
+        dcm._native = saved
+    assert python_rows[0]["DiffusionGradientOrientation"] == rows[0]["DiffusionGradientOrientation"]
     df = dcm.load_dicom_session(dicom_bytes={"f.dcm": data})
     assert len(df) == 3
-    assert sum(dcm.native_fallbacks.values()) == before + 1
 
 
 def public_test_files():
