@@ -267,11 +267,18 @@ fn raw(v: &PV) -> R<V> {
     })
 }
 
+/// A functional group item: values as pydicom gives them, except nested
+/// sequences, which are converted as in regular files (`_frame_group_value`)
+/// so that flattening makes ordinary columns of them.
 fn raw_item_dict(ctx: Ctx) -> R<Row> {
     let mut d = Row::new();
     for (kw, e) in reader::dir(ctx.ds) {
         let v = reader::get_by_tag(ctx, e)?;
-        set(&mut d, kw, raw(&v)?);
+        let val = match &v {
+            PV::Seq(s) if !s.items().is_empty() => convert_value(ctx, &v, kw, 0)?.unwrap_or(V::None),
+            other => raw(other)?,
+        };
+        set(&mut d, kw, val);
     }
     Ok(d)
 }

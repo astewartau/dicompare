@@ -381,13 +381,13 @@ pub fn assign(t: &Table, settings_fields: &[&str], series_fields: &[&str]) -> Re
             if runs.len() == 1 {
                 continue;
             }
-            let signature = |rn: i64| -> Res<Vec<BTreeSet<String>>> {
+            let signature = |rn: i64| -> Res<Vec<BTreeMap<String, V>>> {
                 let rrows: Vec<usize> = prow.iter().copied().filter(|&r| run[r] == rn).collect();
                 avail_settings
                     .iter()
                     .map(|f| {
                         let c = t.col(f).unwrap();
-                        let mut s = BTreeSet::new();
+                        let mut s = BTreeMap::new();
                         for &r in &rrows {
                             let v = &c.cells[r];
                             if v.is_none() {
@@ -396,20 +396,34 @@ pub fn assign(t: &Table, settings_fields: &[&str], series_fields: &[&str]) -> Re
                             if matches!(v, V::List(_)) && has_nan(v) {
                                 return fallback("NaN inside a multi-valued setting");
                             }
-                            s.insert(hkey_of(v)?);
+                            s.entry(hkey_of(v)?).or_insert_with(|| v.clone());
                         }
                         Ok(s)
                     })
                     .collect()
             };
             let mut current = 0i64;
-            let mut baseline: Option<Vec<BTreeSet<String>>> = None;
+            let mut baseline: Option<Vec<BTreeMap<String, V>>> = None;
             for &rn in &runs {
                 let sigv = signature(rn)?;
                 match &baseline {
                     None => baseline = Some(sigv),
                     Some(b) => {
-                        if *b != sigv {
+                        let mut changed = false;
+                        for (x, y) in b.iter().zip(&sigv) {
+                            if x.keys().ne(y.keys()) {
+                                changed = true;
+                                // the pandas code logs sorted() of both sets, which
+                                // raises for values that cannot be ordered
+                                for set in [x, y] {
+                                    let vals: Vec<V> = set.values().cloned().collect();
+                                    if crate::table::sorted_check(&vals).is_err() {
+                                        return fallback("changed setting whose values cannot be sorted");
+                                    }
+                                }
+                            }
+                        }
+                        if changed {
                             current += 1;
                             baseline = Some(sigv);
                         }

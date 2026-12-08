@@ -359,6 +359,12 @@ fn sort_python(vals: &[&V]) -> Result<Vec<usize>, CmpErr> {
     }
 }
 
+/// Whether Python's `sorted()` of these values succeeds with a defined order.
+pub fn sorted_check(vals: &[V]) -> Result<(), CmpErr> {
+    let refs: Vec<&V> = vals.iter().collect();
+    sort_python(&refs).map(|_| ())
+}
+
 /// pandas `safe_sort` of factorize uniques (first-appearance order; `None`
 /// marks the NA unique). Returns positions into `uniq` in sorted order.
 pub fn safe_sort(uniq: &[V]) -> Res<Vec<usize>> {

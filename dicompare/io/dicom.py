@@ -479,6 +479,20 @@ def _extract_shared_functional_groups(shared_seq) -> Dict[str, Any]:
     return result
 
 
+def _frame_group_value(item, key):
+    """
+    A value inside a per-frame functional group item. Nested sequences (such
+    as DiffusionGradientDirectionSequence inside MRDiffusionSequence) are
+    converted as in regular files, so that flattening turns them into
+    ordinary columns (e.g. DiffusionGradientOrientation); other values are
+    kept as pydicom gives them.
+    """
+    value = item.get(key)
+    if isinstance(value, pydicom.sequence.Sequence) and len(value) > 0:
+        return _process_dicom_element(item[key])
+    return value
+
+
 def _process_enhanced_dicom(ds, skip_pixel_data=True):
     """
     Process enhanced DICOM files with PerFrameFunctionalGroupsSequence.
@@ -518,16 +532,14 @@ def _process_enhanced_dicom(ds, skip_pixel_data=True):
                     sub_ds = value[0]
                     sub_dict = {}
                     for sub_key in sub_ds.dir():
-                        sub_value = sub_ds.get(sub_key)
-                        sub_dict[sub_key] = sub_value
+                        sub_dict[sub_key] = _frame_group_value(sub_ds, sub_key)
                     frame_data[key] = sub_dict
                 else:
                     sub_list = []
                     for item in value:
                         sub_dict = {}
                         for sub_key in item.dir():
-                            sub_value = item.get(sub_key)
-                            sub_dict[sub_key] = sub_value
+                            sub_dict[sub_key] = _frame_group_value(item, sub_key)
                         sub_list.append(sub_dict)
                     frame_data[key] = sub_list
             else:

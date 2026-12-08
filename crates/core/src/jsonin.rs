@@ -127,6 +127,7 @@ impl<'a> Parser<'a> {
     }
 
     fn number(&mut self) -> R<V> {
+        self.ws();
         let st = self.i;
         if self.s.get(self.i) == Some(&b'-') {
             self.i += 1;
