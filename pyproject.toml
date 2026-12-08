@@ -1,3 +1,54 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "dicompare"
+description = "A tool for checking DICOM compliance against a template"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Ashley Stewart" }]
+keywords = ["DICOM", "compliance", "validation", "medical imaging"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+# Keep in step with setup.py (used for the pure-Python wheel). Lower bounds
+# only, at or below the versions Pyodide 0.27.0 bundles; see setup.py.
+dependencies = [
+    "pydicom>=2.4.5,<3",
+    "pandas>=2.0",
+    "tabulate>=0.9.0",
+    "scipy>=1.10",
+    "tqdm>=4.60",
+    "nibabel>=5.0.0",
+    "twixtools>=0.24",
+    "jsonschema>=4.18",
+]
+# The version comes from Cargo.toml's workspace version, which the publish
+# workflow sets from the release tag (as it sets dicompare.__version__).
+dynamic = ["version"]
+
+[project.optional-dependencies]
+interactive = ["curses"]
+test = ["pytest-asyncio"]
+
+[project.scripts]
+dicompare = "dicompare.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/astewartau/dicompare"
+
+[tool.maturin]
+# The Rust reader is the extension module dicompare._native; the Python
+# package is the dicompare/ folder next to this file.
+manifest-path = "crates/py/Cargo.toml"
+module-name = "dicompare._native"
+exclude = ["**/__pycache__/**", "**/*.pyc"]
+
 [tool.codespell]
 # Ref: https://github.com/codespell-project/codespell#using-a-config-file
 skip = '.git*,*.css,conftest.py'

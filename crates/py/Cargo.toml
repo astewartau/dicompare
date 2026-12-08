@@ -1,0 +1,14 @@
+[package]
+name = "dicompare-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+dicompare-core = { path = "../core" }
+pyo3 = { version = "0.27", features = ["extension-module", "abi3-py310"] }
+rayon = "1"

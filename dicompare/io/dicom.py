@@ -39,6 +39,39 @@ with warnings.catch_warnings():
 
 pydicom.config.debug(False)
 
+
+# --- Rust reader (dicompare._native), with the Python reader as fallback ---
+#
+# The extension reads headers in Rust and returns the same rows as the Python
+# code below. For files it does not reproduce exactly it says so, and those
+# files are read by the Python code. Set DICOMPARE_NO_NATIVE=1 to use only the
+# Python reader.
+
+def _load_native():
+    if os.environ.get("DICOMPARE_NO_NATIVE"):
+        return None
+    try:
+        from .. import _native
+    except ImportError:
+        return None
+    # The Rust reader copies these settings and pydicom's dictionaries; use it
+    # only when they match what this Python code uses.
+    from ..config import ENHANCED_TO_REGULAR_MAPPING
+    same_settings = (
+        list(_native.NONZERO_FIELDS) == list(NONZERO_FIELDS)
+        and [tuple(x) for x in _native.ENHANCED_TO_REGULAR_MAPPING] == list(ENHANCED_TO_REGULAR_MAPPING.items())
+        and _native.PYDICOM_DICTIONARY.split(".")[:2] == pydicom.__version__.split(".")[:2]
+    )
+    if not same_settings:  # pragma: no cover - only with a mismatched build
+        logging.getLogger(__name__).warning(
+            "dicompare's Rust reader does not match this Python code; using the Python reader"
+        )
+        return None
+    return _native
+
+
+_native = _load_native()
+
 def _extract_inferred_metadata(ds: pydicom.Dataset) -> Dict[str, Any]:
     """
     Extract inferred metadata from a DICOM dataset.
@@ -654,6 +687,16 @@ def load_dicom(
         FileNotFoundError: If the specified DICOM file path does not exist.
         pydicom.errors.InvalidDicomError: If the file is not a valid DICOM file.
     """
+    if _native is not None and skip_pixel_data and isinstance(dicom_file, (str, bytes)):
+        if isinstance(dicom_file, bytes):
+            status, payload = _native.load_dicom_bytes(dicom_file)
+        else:
+            status, payload = _native.load_dicom_path(dicom_file)
+        if status == 0:
+            rows, is_list = payload
+            return rows if is_list else rows[0]
+        # Anything else (including files that are not DICOM, which pydicom
+        # rejects with its own error): let the Python reader handle it.
     ds_raw = _read_dataset(dicom_file, skip_pixel_data)
     return _metadata_from_dataset(ds_raw, dicom_file, skip_pixel_data)
 
@@ -1149,6 +1192,109 @@ def _load_dicom_chunk(items: List[Any], from_bytes: bool, skip_pixel_data: bool)
     return results
 
 
+
+class _ParsedDicom:
+    """
+    A file already read by the Rust reader elsewhere (dicompare-web reads
+    headers with the WASM build in Web Workers), standing in for its bytes in
+    ``dicom_bytes``: ``rows`` (as ``_load_one_dicom`` returns them), or None
+    with the reason the file is skipped.
+    """
+
+    __slots__ = ("rows", "reason")
+
+    def __init__(self, rows, reason=None):
+        self.rows = rows
+        self.reason = reason
+
+
+def preparsed_dicom_files(records_json: str, fallback_files: Optional[Dict[str, bytes]] = None) -> Dict[str, Any]:
+    """
+    Turn the WASM reader's results into a ``dicom_bytes`` mapping for
+    ``load_dicom_session`` / ``analyze_dicom_files_for_ui``.
+
+    ``records_json`` is a JSON list with one ``[name, status, payload]`` entry
+    per file, in load order: status 0 with the file's rows, 1 with the reason
+    it is skipped, or 2 for a file the Python reader must read, whose bytes are
+    in ``fallback_files[name]``.
+    """
+    fallback_files = fallback_files or {}
+    out: Dict[str, Any] = {}
+    for name, status, payload in json.loads(records_json):
+        if status == 0:
+            out[name] = _ParsedDicom(payload)
+        elif status == 2 and name in fallback_files:
+            out[name] = fallback_files[name]
+        else:
+            out[name] = _ParsedDicom(None, payload if status == 1 else "file content not available")
+    return out
+
+
+async def _load_items(
+    dicom_items, from_bytes, skip_pixel_data, parallel_workers,
+    progress_function, show_progress, description,
+):
+    """
+    Per-item results (dict, list of dicts, or None for a skipped file) in the
+    order of ``dicom_items``: from the Rust reader where it is available, else
+    (and for files it hands back) from the Python reader.
+    """
+    logger = logging.getLogger(__name__)
+    n = len(dicom_items)
+    results: List[Any] = [None] * n
+    todo = list(range(n))
+
+    def take(i, key, status, payload):
+        if status == 0:
+            rows, is_list = payload
+            results[i] = rows if is_list else rows[0]
+            return True
+        if status == 1:
+            logger.error(f"Error processing {key}: {payload}")
+            return True
+        return False
+
+    if from_bytes:
+        parsed = [i for i in todo if isinstance(dicom_items[i][1], _ParsedDicom)]
+        for i in parsed:
+            key, item = dicom_items[i]
+            if item.rows is None:
+                logger.error(f"Error processing {key}: {item.reason}")
+            else:
+                results[i] = item.rows  # a list of rows, flattened below
+        done = set(parsed)
+        todo = [i for i in todo if i not in done]
+
+    if _native is not None and skip_pixel_data and todo:
+        if from_bytes:
+            keys = [dicom_items[i][0] for i in todo]
+            contents = [dicom_items[i][1] for i in todo]
+            if all(isinstance(c, bytes) for c in contents):
+                native = _native.load_bytes(keys, contents)
+            else:
+                native = _native.load_bytes(keys, [bytes(c) for c in contents])
+        else:
+            keys = [dicom_items[i] for i in todo]
+            native = _native.load_paths(keys)
+        todo = [i for i, key, (status, payload) in zip(todo, keys, native) if not take(i, key, status, payload)]
+
+    if todo:
+        python_results = await process_items_in_processes(
+            [dicom_items[i] for i in todo],
+            _load_dicom_chunk,
+            (from_bytes, skip_pixel_data),
+            parallel_workers,
+            progress_function,
+            show_progress,
+            description,
+        )
+        for i, r in zip(todo, python_results):
+            results[i] = r
+    elif progress_function is not None:
+        progress_function(100)
+    return results
+
+
 def load_nifti_session(
     session_dir: Optional[str] = None,
     acquisition_fields: Optional[List[str]] = ["ProtocolName"],
@@ -1286,15 +1432,10 @@ async def async_load_dicom_session(
         raise ValueError("Either session_dir or dicom_bytes must be provided.")
 
     # Files that cannot be read come back as None and are skipped, whether
-    # loading sequentially or in worker processes.
-    session_data = await process_items_in_processes(
-        dicom_items,
-        _load_dicom_chunk,
-        (from_bytes, skip_pixel_data),
-        parallel_workers,
-        progress_function,
-        show_progress,
-        description,
+    # read in Rust, sequentially in Python or in worker processes.
+    session_data = await _load_items(
+        dicom_items, from_bytes, skip_pixel_data, parallel_workers,
+        progress_function, show_progress, description,
     )
     session_data = [item for item in session_data if item is not None]
 

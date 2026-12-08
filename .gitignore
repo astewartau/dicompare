@@ -12,3 +12,6 @@ TEST_DATA/
 examples/dicompare_tutorial_data/
 examples/protocol.json
 examples/site_B_report*.json
+target/
+*.so
+*.pyd
