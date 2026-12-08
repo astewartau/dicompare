@@ -9,6 +9,8 @@ This module contains all DICOM-specific I/O operations including:
 """
 
 import os
+import functools
+import logging
 import pydicom
 import re
 import asyncio
@@ -26,7 +28,7 @@ from pydicom.valuerep import DT, DSfloat, DSdecimal, IS
 
 from ..utils import safe_convert_value
 from ..config import NONZERO_FIELDS
-from ..processing.parallel_utils import process_items_parallel, process_items_sequential
+from ..processing.parallel_utils import process_items_in_processes
 from ..data_utils import make_dataframe_hashable, _process_dicom_metadata, prepare_session_dataframe
 
 # --- IMPORT FOR CSA header parsing ---
@@ -220,9 +222,6 @@ def _extract_ascconv(ds: pydicom.Dataset) -> Dict[str, Any]:
     import logging
     logger = logging.getLogger(__name__)
 
-    # import twixtools for parsing
-    from twixtools.twixprot import parse_buffer
-
     # Siemens CSA series header locations:
     # V-series (VB, VD, VE): (0029, 1020)
     # XA-series: (0021, 1019)
@@ -255,11 +254,26 @@ def _extract_ascconv(ds: pydicom.Dataset) -> Dict[str, Any]:
         logger.debug("ASCCONV section not found in CSA header")
         return {}
 
-    # Extract and decode the ASCCONV text (include end marker for complete section)
-    ascconv_bytes = raw_csa_data[start_idx:end_idx + len(end_marker)]
-    ascconv_text = ascconv_bytes.decode('latin-1', errors='ignore')
+    # Extract the ASCCONV text (include end marker for complete section). Every
+    # file of a series carries the same text, so the parse is cached on it.
+    return _parse_ascconv_bytes(raw_csa_data[start_idx:end_idx + len(end_marker)])
 
-    # Parse using twixtools
+
+@functools.lru_cache(maxsize=64)
+def _parse_ascconv_bytes(ascconv_bytes: bytes) -> Dict[str, Any]:
+    """
+    Parse an ASCCONV section with twixtools, once per distinct text.
+
+    The parse is the slowest step of reading a Siemens file and its input is
+    identical for every file of a series, so results are cached on the raw
+    bytes. The returned dict is shared between calls: callers must not modify it.
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+
+    from twixtools.twixprot import parse_buffer
+
+    ascconv_text = ascconv_bytes.decode('latin-1', errors='ignore')
     try:
         parsed = parse_buffer(ascconv_text)
         logger.debug(f"Successfully parsed ASCCONV with {len(parsed)} parameters")
@@ -611,6 +625,16 @@ def _key_in_metadata(metadata: Union[Dict[str, Any], List[Dict[str, Any]]],
         return key in metadata
 
 
+def _read_dataset(dicom_file: Union[str, bytes], skip_pixel_data: bool = True) -> pydicom.Dataset:
+    """
+    Read a DICOM file from a path or from bytes, with every header value read
+    up front (nothing deferred), so the file is opened and read once.
+    """
+    if isinstance(dicom_file, (bytes, memoryview)):
+        dicom_file = BytesIO(dicom_file)
+    return pydicom.dcmread(dicom_file, stop_before_pixels=skip_pixel_data)
+
+
 def load_dicom(
     dicom_file: Union[str, bytes], skip_pixel_data: bool = True
 ) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
@@ -630,22 +654,20 @@ def load_dicom(
         FileNotFoundError: If the specified DICOM file path does not exist.
         pydicom.errors.InvalidDicomError: If the file is not a valid DICOM file.
     """
-    # Log a warning if CSA metadata is not a dict
-    import logging
-    logger = logging.getLogger(__name__)
+    ds_raw = _read_dataset(dicom_file, skip_pixel_data)
+    return _metadata_from_dataset(ds_raw, dicom_file, skip_pixel_data)
 
+
+def _metadata_from_dataset(
+    ds_raw: pydicom.Dataset, dicom_file: Any, skip_pixel_data: bool = True
+) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+    """
+    Extract metadata from a dataset already read by ``_read_dataset``.
+    ``dicom_file`` is only used in log messages.
+    """
+    logger = logging.getLogger(__name__)
     if isinstance(dicom_file, (bytes, memoryview)):
-        ds_raw = pydicom.dcmread(
-            BytesIO(dicom_file),
-            stop_before_pixels=skip_pixel_data,
-            defer_size=len(dicom_file),
-        )
-    else:
-        ds_raw = pydicom.dcmread(
-            dicom_file,
-            stop_before_pixels=skip_pixel_data,
-            defer_size=True,
-        )
+        dicom_file = "<bytes>"
 
     # Convert to plain metadata dict (flattened) or list of dicts for enhanced DICOM
     metadata = get_dicom_values(ds_raw, skip_pixel_data=skip_pixel_data)
@@ -1073,59 +1095,58 @@ def load_dicom(
     return metadata
 
 
-def _load_one_dicom_path(path: str, skip_pixel_data: bool) -> Dict[str, Any]:
+def _load_one_dicom(source: Union[str, bytes], key: str, skip_pixel_data: bool):
     """
-    Helper for parallel loading of a single DICOM file from a path.
+    Read one DICOM file (from a path or bytes) once and return its metadata,
+    with ``DICOM_Path`` set to ``key``. Raises for files that are not DICOM
+    images.
     """
-    # First, load the raw DICOM to check if it's a valid image
-    ds_raw = pydicom.dcmread(path, stop_before_pixels=skip_pixel_data, defer_size=True, force=True)
+    ds_raw = _read_dataset(source, skip_pixel_data)
 
     # Validate that this is a real DICOM image by checking for required Modality field
     if not hasattr(ds_raw, 'Modality') or ds_raw.Modality is None:
-        raise ValueError(f"File lacks required Modality field - likely not a valid DICOM image: {path}")
+        raise ValueError(f"File lacks required Modality field - likely not a valid DICOM image: {key}")
 
-    dicom_values = load_dicom(path, skip_pixel_data=skip_pixel_data)
+    dicom_values = _metadata_from_dataset(ds_raw, key, skip_pixel_data)
 
-    if isinstance(dicom_values, list):
-        for item in dicom_values:
-            item["DICOM_Path"] = path
-            # If you want 'InstanceNumber' for path-based
-            item["InstanceNumber"] = int(item["InstanceNumber"])
-    else:
-        dicom_values["DICOM_Path"] = path
-        # If you want 'InstanceNumber' for path-based
-        dicom_values["InstanceNumber"] = int(dicom_values["InstanceNumber"])
+    for item in (dicom_values if isinstance(dicom_values, list) else [dicom_values]):
+        item["DICOM_Path"] = key
+        item["InstanceNumber"] = int(item["InstanceNumber"])
     return dicom_values
+
+
+def _load_one_dicom_path(path: str, skip_pixel_data: bool) -> Dict[str, Any]:
+    """
+    Load a single DICOM file from a path.
+    """
+    return _load_one_dicom(path, path, skip_pixel_data)
 
 
 def _load_one_dicom_bytes(
     key: str, content: bytes, skip_pixel_data: bool
 ) -> Dict[str, Any]:
     """
-    Helper for parallel loading of a single DICOM file from bytes.
+    Load a single DICOM file from bytes.
     """
-    # First, load the raw DICOM to check if it's a valid image
-    ds_raw = pydicom.dcmread(
-        BytesIO(content),
-        stop_before_pixels=skip_pixel_data,
-        defer_size=len(content),
-        force=True
-    )
+    return _load_one_dicom(content, key, skip_pixel_data)
 
-    # Validate that this is a real DICOM image by checking for required Modality field
-    if not hasattr(ds_raw, 'Modality') or ds_raw.Modality is None:
-        raise ValueError(f"File lacks required Modality field - likely not a valid DICOM image: {key}")
 
-    dicom_values = load_dicom(content, skip_pixel_data=skip_pixel_data)
-
-    if isinstance(dicom_values, list):
-        for item in dicom_values:
-            item["DICOM_Path"] = key
-            item["InstanceNumber"] = int(item["InstanceNumber"])
-    else:
-        dicom_values["DICOM_Path"] = key
-        dicom_values["InstanceNumber"] = int(dicom_values["InstanceNumber"])
-    return dicom_values
+def _load_dicom_chunk(items: List[Any], from_bytes: bool, skip_pixel_data: bool) -> List[Any]:
+    """
+    Load several DICOM files, returning None in place of each file that cannot
+    be read (not DICOM, no Modality, unreadable), so one bad file never stops
+    a load. Module level so that worker processes can run it.
+    """
+    logger = logging.getLogger(__name__)
+    results = []
+    for item in items:
+        key, source = (item[0], item[1]) if from_bytes else (item, item)
+        try:
+            results.append(_load_one_dicom(source, key, skip_pixel_data))
+        except Exception as e:
+            logger.error(f"Error processing {key}: {e}")
+            results.append(None)
+    return results
 
 
 def load_nifti_session(
@@ -1229,14 +1250,18 @@ async def async_load_dicom_session(
         - The function can process files directly from a directory or byte content.
         - Metadata is grouped and sorted based on the acquisition fields.
         - Missing fields are normalized with default values.
-        - If parallel_workers > 1, files in session_dir are read in parallel to improve speed.
+        - If parallel_workers > 1, files are read in that many worker processes
+          (where processes are available; in Pyodide the load is sequential).
+          In a script, call it from under ``if __name__ == "__main__":``, as
+          Python's multiprocessing requires on macOS and Windows.
+        - Files that are not DICOM images are skipped (and logged) in every mode.
 
     Args:
         session_dir (Optional[str]): Path to a directory containing DICOM files.
         dicom_bytes (Optional[Union[Dict[str, bytes], Any]]): Dictionary of file paths and their byte content.
         skip_pixel_data (bool): Whether to skip pixel data elements (default: True).
         show_progress (bool): Whether to show a progress bar (using tqdm).
-        parallel_workers (int): Number of threads for parallel reading (default 1 = no parallel).
+        parallel_workers (int): Number of worker processes for reading (default 1 = no parallel).
 
     Returns:
         pd.DataFrame: A DataFrame containing metadata for all DICOM files in the session.
@@ -1244,10 +1269,10 @@ async def async_load_dicom_session(
     Raises:
         ValueError: If neither `session_dir` nor `dicom_bytes` is provided, or if no DICOM data is found.
     """
-    # Determine data source and worker function
+    # Determine data source
     if dicom_bytes is not None:
         dicom_items = list(dicom_bytes.items())
-        worker_func = lambda item: _load_one_dicom_bytes(item[0], item[1], skip_pixel_data)
+        from_bytes = True
         description = "Loading DICOM bytes"
     elif session_dir is not None:
         dicom_items = [
@@ -1255,29 +1280,23 @@ async def async_load_dicom_session(
             for root, _, files in os.walk(session_dir)
             for file in files
         ]
-        worker_func = lambda path: _load_one_dicom_path(path, skip_pixel_data)
+        from_bytes = False
         description = "Loading DICOM files"
     else:
         raise ValueError("Either session_dir or dicom_bytes must be provided.")
 
-    # Process DICOM data using parallel utilities
-    if parallel_workers > 1:
-        session_data = await process_items_parallel(
-            dicom_items,
-            worker_func,
-            parallel_workers,
-            progress_function,
-            show_progress,
-            description
-        )
-    else:
-        session_data = await process_items_sequential(
-            dicom_items,
-            worker_func,
-            progress_function,
-            show_progress,
-            description
-        )
+    # Files that cannot be read come back as None and are skipped, whether
+    # loading sequentially or in worker processes.
+    session_data = await process_items_in_processes(
+        dicom_items,
+        _load_dicom_chunk,
+        (from_bytes, skip_pixel_data),
+        parallel_workers,
+        progress_function,
+        show_progress,
+        description,
+    )
+    session_data = [item for item in session_data if item is not None]
 
     # Flatten session_data in case of enhanced DICOM files
     # (which return lists of dicts instead of single dicts)

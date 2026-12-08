@@ -219,7 +219,24 @@ def test_ascconv_parse_failure(monkeypatch):
     ds.add_new((0x0029, 0x1020), "OB", _csa_series_bytes("ucCoilCombineMode = 1"))
     import twixtools.twixprot as tp
     monkeypatch.setattr(tp, "parse_buffer", lambda text: (_ for _ in ()).throw(RuntimeError("boom")))
+    dio._parse_ascconv_bytes.cache_clear()
     assert _extract_ascconv(ds) == {}
+    dio._parse_ascconv_bytes.cache_clear()
+
+
+def test_ascconv_parsed_once_per_distinct_text(monkeypatch):
+    # Every file of a series carries the same ASCCONV text: it is parsed once.
+    import twixtools.twixprot as tp
+    calls = []
+    real = tp.parse_buffer
+    monkeypatch.setattr(tp, "parse_buffer", lambda text: calls.append(text) or real(text))
+    dio._parse_ascconv_bytes.cache_clear()
+    for body in ["lRepetitions = 3", "lRepetitions = 3", "lRepetitions = 4"]:
+        ds = _make_base_dataset()
+        ds.add_new((0x0029, 0x1020), "OB", _csa_series_bytes(body))
+        assert _extract_ascconv(ds)["lRepetitions"] == int(body[-1])
+    assert len(calls) == 2
+    dio._parse_ascconv_bytes.cache_clear()
 
 
 # --------------------------------------------------------------------------
@@ -1102,6 +1119,28 @@ def test_async_load_dicom_session_parallel(tmp_path):
         _write_dataset(ds, tmp_path / f"p{i}.dcm")
     df = asyncio.run(async_load_dicom_session(session_dir=str(tmp_path), parallel_workers=2))
     assert len(df) == 2
+
+
+@pytest.mark.parametrize("workers", [1, 3])
+@pytest.mark.parametrize("from_bytes", [False, True])
+def test_load_dicom_session_skips_non_dicom(tmp_path, workers, from_bytes):
+    # A README or other non-DICOM file is skipped whatever the number of workers,
+    # and parallel loading gives the same table as sequential loading.
+    for i in range(5):
+        ds = _make_base_dataset()
+        ds.InstanceNumber = str(i + 1)
+        _write_dataset(ds, tmp_path / f"f{i}.dcm")
+    (tmp_path / "README.txt").write_text("not a DICOM file")
+    if from_bytes:
+        blobs = {p.name: p.read_bytes() for p in sorted(tmp_path.iterdir())}
+        df = load_dicom_session(dicom_bytes=blobs, parallel_workers=workers)
+        ref = load_dicom_session(dicom_bytes=blobs)
+    else:
+        df = load_dicom_session(session_dir=str(tmp_path), parallel_workers=workers)
+        ref = load_dicom_session(session_dir=str(tmp_path))
+    assert len(df) == 5
+    assert not df["DICOM_Path"].astype(str).str.contains("README").any()
+    pd.testing.assert_frame_equal(df, ref)
 
 
 def test_async_load_dicom_session_requires_source():
