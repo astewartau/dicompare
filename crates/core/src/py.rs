@@ -160,7 +160,7 @@ pub fn parse_float(s: &str) -> Parsed<f64> {
             None => return Parsed::Invalid,
         },
     };
-    if ipd.is_empty() && fpd.as_deref().map_or(true, |f| f.is_empty()) {
+    if ipd.is_empty() && fpd.as_deref().is_none_or(|f| f.is_empty()) {
         return Parsed::Invalid;
     }
     clean.push_str(if ipd.is_empty() { "0" } else { &ipd });

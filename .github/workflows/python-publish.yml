@@ -1,20 +1,28 @@
-name: Upload Python Package
+name: Build and publish wheels
+
+# Platform wheels carry the Rust header reader (dicompare._native, built with
+# maturin); the pure-Python wheel is what Pyodide's micropip installs and what
+# pip falls back to on other platforms. Pull requests build everything (so a
+# broken platform shows up before a release); releases also publish to PyPI.
 
 on:
   release:
     types: [published]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   test:
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.10", "3.11", "3.12"]
-
     steps:
       - uses: actions/checkout@v4
       - name: Set up Python ${{ matrix.python-version }}
@@ -25,7 +33,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install flake8 pytest pytest-cov
-          if [ -f setup.py ]; then pip install ".[test]"; fi
+          pip install ".[test]"
       - name: Lint with flake8
         run: |
           flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
@@ -34,47 +42,93 @@ jobs:
         run: |
           pytest --cov=dicompare --cov-report=term-missing
 
-  deploy:
-    needs: test
-    runs-on: ubuntu-latest
-
+  platform-wheels:
+    name: wheel ${{ matrix.os }} ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64 }
+          - { os: ubuntu-latest, target: aarch64 }
+          - { os: macos-14, target: x86_64 }
+          - { os: macos-14, target: aarch64 }
+          - { os: windows-latest, target: x64 }
     steps:
       - uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v3
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.x'
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install build
-
+          python-version: "3.12"
       - name: Set version from release tag
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          VERSION="${{ github.event.release.tag_name }}"
+          VERSION="${VERSION#v}"
+          sed -i.bak "s/__version__ = .*/__version__ = \"${VERSION}\"/" dicompare/__init__.py
+          sed -i.bak "s/^version = \"0.0.0\"/version = \"${VERSION}\"/" Cargo.toml
+      - name: Build wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist
+          manylinux: auto
+      - name: Check the wheel imports the reader
+        if: matrix.target == 'x86_64' && runner.os == 'Linux'
+        run: |
+          pip install dist/*.whl
+          cd /tmp && python -c "import dicompare.io.dicom as d; assert d._native is not None; print(d._native.VERSION)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel-${{ matrix.os }}-${{ matrix.target }}
+          path: dist/*.whl
+
+  pure-wheel-and-sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set version from release tag
+        if: github.event_name == 'release'
         run: |
           VERSION="${{ github.event.release.tag_name }}"
           VERSION="${VERSION#v}"
           sed -i "s/__version__ = .*/__version__ = \"${VERSION}\"/" dicompare/__init__.py
+          sed -i "s/^version = \"0.0.0\"/version = \"${VERSION}\"/" Cargo.toml
+      - name: Build pure-Python wheel and sdist
+        run: |
+          python -m pip install --upgrade pip build maturin
+          python scripts/build_pure_wheel.py dist
+          maturin sdist --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pure-and-sdist
+          path: dist/*
 
-      - name: Build package
-        run: python -m build --outdir dist
-
+  publish:
+    if: github.event_name == 'release'
+    needs: [test, platform-wheels, pure-wheel-and-sdist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
       - name: Publish package
         uses: pypa/gh-action-pypi-publish@27b31702a0e7fc50959f5ad993c78deac1bdfc29
         with:
           user: __token__
           password: ${{ secrets.PYPI_API_TOKEN }}
-
-      - name: Capture Wheel Filename
-        id: wheel_filename
+      - name: Capture pure wheel filename
         run: |
-          WHEEL_FILE=$(ls dist/*.whl)
-          BASENAME=$(basename "$WHEEL_FILE")
+          WHEEL_FILE=$(ls dist/*-py3-none-any.whl)
           echo "WHEEL_FILE=$WHEEL_FILE" >> $GITHUB_ENV
-          echo "WHEEL_BASENAME=$BASENAME" >> $GITHUB_ENV
-
-      - name: Upload wheel to GitHub Release
+          echo "WHEEL_BASENAME=$(basename "$WHEEL_FILE")" >> $GITHUB_ENV
+      # The pure-Python wheel on the release is what dicompare-web's desktop
+      # build bundles for Pyodide.
+      - name: Upload pure wheel to GitHub Release
         uses: actions/upload-release-asset@v1
         with:
           upload_url: ${{ github.event.release.upload_url }}

@@ -164,7 +164,7 @@ fn read_dataset<'b>(
     let implicit = is_implicit_vr(s, implicit_assumed, !at_top)?;
     let mut elems: Vec<Elem<'b>> = Vec::new();
     let mut cs = parent_cs.clone();
-    while bytelength.map_or(true, |bl| s.pos - start < bl) {
+    while bytelength.is_none_or(|bl| s.pos - start < bl) {
         let Some(e) = next_element(s, implicit, little, stop, &cs)? else { break };
         if e.tag == ITEM_DELIM {
             break;
@@ -181,7 +181,7 @@ fn read_dataset<'b>(
     elems.sort_by_key(|e| e.tag); // stable: equal tags keep read order
     let mut dedup: Vec<Elem<'b>> = Vec::with_capacity(elems.len());
     for e in elems {
-        if dedup.last().map_or(false, |l| l.tag == e.tag) {
+        if dedup.last().is_some_and(|l| l.tag == e.tag) {
             *dedup.last_mut().unwrap() = e;
         } else {
             dedup.push(e);
@@ -231,7 +231,7 @@ fn next_element<'b>(s: &mut Stream<'b>, implicit: bool, little: bool, stop: Stop
         length = u32_at(&hdr[4..8], little);
     } else {
         let v = [hdr[4], hdr[5]];
-        if !(&v[..] >= &b"AA"[..] && &v[..] <= &b"ZZ"[..]) {
+        if !(v[..] >= b"AA"[..] && v[..] <= b"ZZ"[..]) {
             // pydicom switches to implicit VR for this element
             length = u32_at(&hdr[4..8], little);
             elem_implicit = true;
@@ -656,7 +656,7 @@ fn is_piece<'a, 'b>(p: &str) -> R<PV<'a, 'b>> {
 }
 
 fn numbers<'a, 'b>(b: &[u8], little: bool, (size, fmt): (usize, char)) -> R<PV<'a, 'b>> {
-    if b.len() % size != 0 {
+    if !b.len().is_multiple_of(size) {
         return fb("value length not a multiple of the VR size");
     }
     let mut out = Vec::with_capacity(b.len() / size);
@@ -733,11 +733,13 @@ fn convert<'a, 'b>(ctx: Ctx<'a, 'b>, e: &'a Elem<'b>, kind: Kind, b: &'b [u8]) -
         Kind::AT => {
             if b.len() == 4 {
                 PV::Int(((u16_at(&b[0..2], e.little) as i128) << 16) | u16_at(&b[2..4], e.little) as i128)
-            } else if b.len() % 4 != 0 {
+            } else if !b.len().is_multiple_of(4) {
                 return fb("AT value length");
             } else {
                 PV::Multi(
-                    b.chunks_exact(4)
+                    b.as_chunks::<4>()
+                        .0
+                        .iter()
                         .map(|c| PV::Int(((u16_at(&c[0..2], e.little) as i128) << 16) | u16_at(&c[2..4], e.little) as i128))
                         .collect(),
                 )

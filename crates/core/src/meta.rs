@@ -210,10 +210,10 @@ fn process_metadata(md: &Row) -> R<Row> {
     if let Some(V::Str(dt)) = reduced.get("AcquisitionDateTime").cloned() {
         let chars: Vec<char> = dt.chars().collect();
         if chars.len() >= 8 {
-            if !reduced.get("AcquisitionDate").map_or(false, py::truthy) {
+            if !reduced.get("AcquisitionDate").is_some_and(py::truthy) {
                 set(&mut reduced, "AcquisitionDate", V::Str(chars[..8].iter().collect()));
             }
-            if !reduced.get("AcquisitionTime").map_or(false, py::truthy) {
+            if !reduced.get("AcquisitionTime").is_some_and(py::truthy) {
                 let t = if chars.len() > 8 { V::Str(chars[8..].iter().collect()) } else { V::None };
                 set(&mut reduced, "AcquisitionTime", t);
             }
@@ -548,7 +548,7 @@ fn csa_metadata(ctx: Ctx) -> R<Row> {
             PV::Int(0) | PV::None => V::None,
             PV::Str(s) if s.is_empty() => V::None,
             PV::Int(n) => V::Float(1.0 / (b * n as f64)),
-            PV::Float(f) if f == 0.0 => V::None,
+            PV::Float(0.0) => V::None,
             PV::Float(f) => V::Float(1.0 / (b * f)),
             _ => return fb("recon matrix value"),
         },
@@ -887,8 +887,7 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
                     }
                 }
                 let mut plds = Vec::new();
-                for i in p0..p1.min(al.len()) {
-                    let x = &al[i];
+                for x in al.iter().take(p1.min(al.len())).skip(p0) {
                     if nonempty(x) && !ascconv::eq_int(Some(x), 0) {
                         if let Some(f) = f_of(x)? {
                             plds.push(V::Float(f / 1000.0));
