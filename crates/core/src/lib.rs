@@ -12,10 +12,15 @@ pub mod ascconv;
 pub mod charset;
 pub mod csa;
 pub mod dict;
+pub mod grouping;
+pub mod jsonin;
+pub mod npsort;
 pub mod json;
 pub mod meta;
 pub mod py;
 pub mod reader;
+pub mod table;
+pub mod ui;
 pub mod value;
 
 pub use meta::{load_dicom, load_one, Outcome, ENHANCED_TO_REGULAR_MAPPING, NONZERO_FIELDS};

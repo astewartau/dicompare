@@ -15,6 +15,41 @@ from ..io import make_json_serializable
 
 logger = logging.getLogger(__name__)
 
+def _get_vr_for_field(field_name: str) -> str:
+    """The VR the web UI shows for a field: pydicom's for its tag, else LO."""
+    from ..schema import get_tag_info
+    from pydicom.datadict import dictionary_VR
+    try:
+        tag_info = get_tag_info(field_name)
+        if tag_info["tag"]:
+            tag_str = tag_info["tag"].strip("()")
+            tag_parts = tag_str.split(",")
+            tag_tuple = (int(tag_parts[0], 16), int(tag_parts[1], 16))
+            return dictionary_VR(tag_tuple) or 'LO'
+    except Exception:
+        pass
+    return 'LO'
+
+
+def ui_field_info():
+    """
+    (field, tag, type, fieldType, vr) for every field the acquisition table
+    can show (DEFAULT_DICOM_FIELDS, then the DEFAULT_SETTINGS_FIELDS that
+    build_schema falls back to), as ``analyze_dicom_files_for_ui`` works them
+    out. The Rust acquisition table carries a copy (``scripts/gen_field_info.py``).
+    """
+    from ..schema import get_tag_info
+    from ..config import DEFAULT_DICOM_FIELDS, DEFAULT_SETTINGS_FIELDS
+    rows = []
+    for field in list(DEFAULT_DICOM_FIELDS) + list(DEFAULT_SETTINGS_FIELDS):
+        if any(r[0] == field for r in rows):
+            continue
+        info = get_tag_info(field)
+        tag = info["tag"].strip("()") if info["tag"] else None
+        rows.append((field, tag, info["type"], info["fieldType"], _get_vr_for_field(field)))
+    return rows
+
+
 async def _analyze_dicom_session_core(
     dicom_files: Dict[str, bytes],
     reference_fields: List[str] = None,
@@ -325,6 +360,49 @@ async def analyze_dicom_files_for_web(
     return web_result
 
 
+def _analyze_for_ui_native(dicom_files) -> Optional[List[Dict[str, Any]]]:
+    """
+    analyze_dicom_files_for_ui in Rust: files read, grouped and shaped into
+    the UI acquisitions by dicompare._native, the code dicompare-web runs as
+    WASM. Returns None (the pandas code then runs) when the extension is not
+    there, a file needs the Python reader, or the session holds something the
+    Rust code does not reproduce.
+    """
+    from ..session.acquisition import grouping_native, _count_fallback
+    nat = grouping_native()
+    if nat is None or not isinstance(dicom_files, dict) or not dicom_files:
+        return None
+    keys = list(dicom_files)
+    contents = list(dicom_files.values())
+    if not all(isinstance(c, (bytes, bytearray, memoryview)) for c in contents):
+        return None
+    contents = [c if isinstance(c, bytes) else bytes(c) for c in contents]
+    loaded = nat.load_session_bytes(keys, contents)
+    if loaded.fallback:
+        _count_fallback("a file is read by the Python reader")
+        return None
+    if len(loaded) == 0:
+        return None
+    for key, reason in loaded.skipped:
+        logger.error(f"Error processing {key}: {reason}")
+    numbers = loaded.instance_numbers()
+    if any(x is None for x in numbers):
+        return None
+    try:
+        # pandas sorts the session with numpy's quicksort; take numpy's order
+        # so that rows with equal InstanceNumber stay where they were.
+        order = np.argsort(np.array(numbers, dtype=np.int64), kind="quicksort").tolist()
+    except OverflowError:
+        return None
+    status, text = loaded.analyze(order, pd.Timestamp.now().isoformat())
+    if status == 1:
+        raise RuntimeError(text)
+    if status == 2:
+        _count_fallback(text)
+        return None
+    return json.loads(text)
+
+
 async def analyze_dicom_files_for_ui(
     dicom_files: Dict[str, bytes],
     progress_callback: Optional[callable] = None
@@ -345,8 +423,12 @@ async def analyze_dicom_files_for_ui(
     Returns:
         List of UI-ready acquisition dictionaries
     """
+    if progress_callback is None:
+        native = _analyze_for_ui_native(dicom_files)
+        if native is not None:
+            return native
+
     from ..schema import get_tag_info, determine_field_type_from_values
-    from pydicom.datadict import dictionary_VR
     import json
 
     # Call the base analysis function, which also hands back the parsed session
@@ -357,19 +439,6 @@ async def analyze_dicom_files_for_ui(
 
     if result.get('status') == 'error':
         raise RuntimeError(result.get('message', 'DICOM analysis failed'))
-
-    # Helper to get VR for a field
-    def _get_vr_for_field(field_name: str) -> str:
-        try:
-            tag_info = get_tag_info(field_name)
-            if tag_info["tag"]:
-                tag_str = tag_info["tag"].strip("()")
-                tag_parts = tag_str.split(",")
-                tag_tuple = (int(tag_parts[0], 16), int(tag_parts[1], 16))
-                return dictionary_VR(tag_tuple) or 'LO'
-        except:
-            pass
-        return 'LO'
 
     # Convert web result to UI format
     ui_acquisitions = []

@@ -6,7 +6,9 @@ in a clean, single-pass approach that builds complete acquisition signatures upf
 rather than iteratively splitting and reassigning.
 """
 
+import collections
 import pandas as pd
+import numpy as np
 import logging
 import warnings
 from typing import List, Optional
@@ -16,6 +18,76 @@ from ..utils import clean_string, make_hashable
 from ..data_utils import make_dataframe_hashable
 
 logger = logging.getLogger(__name__)
+
+# Sessions the Rust grouping handed to the pandas code in this process, by reason.
+grouping_fallbacks: "collections.Counter[str]" = collections.Counter()
+
+_TEMP_COLUMNS = ["_AcquisitionProtocol", "_SeriesSignature", "_NormalizedSeriesSignature",
+                 "_OriginalRunNumber", "_SettingsGroup"]
+_GROUPING_COLUMNS = ["ProtocolName", "SequenceName", "PatientName", "PatientID",
+                     "SeriesInstanceUID", "SeriesTime", "AcquisitionTime"]
+_native_checked = None
+
+
+def grouping_native():
+    """
+    dicompare._native when its grouping (acquisitions, series, runs and the
+    web acquisition table) can stand in for the pandas code below: the
+    extension is there and carries the same field lists and field information
+    as this Python code. None otherwise (or with DICOMPARE_NO_NATIVE=1).
+    """
+    global _native_checked
+    if _native_checked is None:
+        from ..io.dicom import _native
+        _native_checked = False
+        if _native is not None and hasattr(_native, "assign_acquisitions"):
+            from ..config import DEFAULT_DICOM_FIELDS
+            from ..interface.session_analysis import ui_field_info
+            same = (
+                list(_native.DEFAULT_SETTINGS_FIELDS) == list(DEFAULT_SETTINGS_FIELDS)
+                and list(_native.DEFAULT_SERIES_FIELDS) == list(DEFAULT_SERIES_FIELDS)
+                and list(_native.DEFAULT_DICOM_FIELDS) == list(DEFAULT_DICOM_FIELDS)
+                and [tuple(x) for x in _native.UI_FIELDS] == [tuple(x) for x in ui_field_info()]
+            )
+            if same:
+                _native_checked = _native
+            else:  # pragma: no cover - only with a mismatched build
+                logger.warning("dicompare's Rust grouping does not match this Python code; using pandas")
+    return _native_checked or None
+
+
+def _count_fallback(reason):
+    grouping_fallbacks[reason] += 1
+    logger.info(f"Rust grouping handed the session to pandas: {reason}")
+
+
+def _assign_native(session_df, settings_fields, series_fields):
+    """
+    The Rust version of the stages below, on an already hashable copy.
+    Returns the finished DataFrame, or None to run the pandas code.
+    """
+    nat = grouping_native()
+    if nat is None or len(session_df) == 0 or session_df.columns.has_duplicates:
+        return None
+    for name in ("ProtocolName", "SequenceName", "PatientName", "PatientID"):
+        if name in session_df.columns and session_df[name].dtype != object:
+            _count_fallback(f"{name} column of dtype {session_df[name].dtype}")
+            return None
+    wanted = list(dict.fromkeys(list(settings_fields) + list(series_fields) + _GROUPING_COLUMNS))
+    columns = [(name, str(session_df[name].dtype), session_df[name].tolist())
+               for name in wanted if name in session_df.columns]
+    status, payload = nat.assign_acquisitions(len(session_df), columns, list(settings_fields), list(series_fields))
+    if status == 1:
+        raise ValueError(payload)
+    if status == 2:
+        _count_fallback(payload)
+        return None
+    patient, acquisition, series, run = payload
+    session_df["Patient"] = pd.Series(patient, index=session_df.index, dtype=object)
+    session_df["Acquisition"] = pd.Series(acquisition, index=session_df.index, dtype=object)
+    session_df["Series"] = pd.Series(series, index=session_df.index, dtype=object)
+    session_df["RunNumber"] = np.array(run, dtype=np.int64)
+    return session_df.drop(columns=[c for c in _TEMP_COLUMNS if c in session_df.columns])
 
 
 def _dicom_time_to_seconds(time_str):
@@ -118,6 +190,14 @@ def assign_acquisition_and_run_numbers(
 
     session_df = session_df.copy()
     session_df = make_dataframe_hashable(session_df)
+
+    if "ProtocolName" not in session_df.columns and "SequenceName" not in session_df.columns:
+        raise ValueError("Neither ProtocolName nor SequenceName found in session data")
+
+    # The same stages in Rust, when the extension is available.
+    native = _assign_native(session_df, settings_fields, series_fields)
+    if native is not None:
+        return native
 
     # ===== STAGE 1: Identify acquisitions by ProtocolName (fallback: SequenceName) =====
     logger.debug("Stage 1: Identifying acquisitions by ProtocolName/SequenceName")

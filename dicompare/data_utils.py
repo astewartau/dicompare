@@ -23,6 +23,11 @@ def make_dataframe_hashable(df: pd.DataFrame) -> pd.DataFrame:
         DataFrame with all values made hashable
     """
     for col in df.columns:
+        # Numbers and booleans are hashable already (apply would give them back
+        # unchanged, with the same dtype), so only other columns are converted.
+        column = df[col]
+        if isinstance(column, pd.Series) and column.dtype.kind in "iufb":
+            continue
         df[col] = df[col].apply(make_hashable)
     return df
 
