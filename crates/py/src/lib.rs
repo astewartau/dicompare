@@ -127,6 +127,19 @@ fn load_bytes<'py>(
     PyList::new(py, items)
 }
 
+/// The JSON the WASM build returns for each file (`[status, payload]`), as
+/// dicompare-web hands it to `preparsed_dicom_files`. For checking that path.
+#[pyfunction]
+fn load_bytes_json(py: Python<'_>, keys: Vec<String>, contents: Vec<Bound<'_, pyo3::types::PyBytes>>) -> Vec<String> {
+    let data: Vec<&[u8]> = contents.iter().map(|b| b.as_bytes()).collect();
+    py.detach(|| {
+        keys.par_iter()
+            .zip(data.par_iter())
+            .map(|(k, d)| dicompare_core::json::outcome_json(&dicompare_core::load_one(d, true, k)))
+            .collect()
+    })
+}
+
 /// `load_dicom` for one file's bytes.
 #[pyfunction]
 fn load_dicom_bytes<'py>(py: Python<'py>, data: &[u8]) -> PyResult<Bound<'py, PyTuple>> {
@@ -146,6 +159,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(load_paths, m)?)?;
     m.add_function(wrap_pyfunction!(load_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(load_dicom_bytes, m)?)?;
+    m.add_function(wrap_pyfunction!(load_bytes_json, m)?)?;
     m.add_function(wrap_pyfunction!(load_dicom_path, m)?)?;
     m.add("VERSION", dicompare_core::VERSION)?;
     m.add("PYDICOM_DICTIONARY", dicompare_core::pydicom_dictionary_version())?;

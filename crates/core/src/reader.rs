@@ -619,28 +619,37 @@ fn multistring<'a, 'b>(val: &str, mut f: impl FnMut(&str) -> R<PV<'a, 'b>>) -> R
     Ok(multi(parts?))
 }
 
-fn ds_piece<'a, 'b>(p: &str) -> R<PV<'a, 'b>> {
+/// Why a DS/IS piece did not convert.
+enum Bad {
+    /// pydicom raises ValueError and retries the element as SH.
+    Retry,
+    /// Not reproduced here.
+    Unsure,
+}
+
+fn ds_piece<'a, 'b>(p: &str) -> Result<PV<'a, 'b>, Bad> {
     if py::strip(p).is_empty() {
         return Ok(PV::Str(p.to_string()));
     }
     match py::parse_float(p) {
         py::Parsed::Ok(f) => Ok(PV::Float(f)),
-        _ => fb("DS value pydicom cannot convert"),
+        py::Parsed::Invalid => Err(Bad::Retry),
+        py::Parsed::Unsure => Err(Bad::Unsure),
     }
 }
 
-fn is_piece<'a, 'b>(p: &str) -> R<PV<'a, 'b>> {
+fn is_piece<'a, 'b>(p: &str) -> Result<PV<'a, 'b>, Bad> {
     if py::strip(p).is_empty() {
         return Ok(PV::Str(p.to_string()));
     }
     match py::parse_int(p) {
         py::Parsed::Ok(i) => {
             if (i as f64) as i128 != i || i.abs() > (1i128 << 53) {
-                return fb("large IS value");
+                return Err(Bad::Unsure);
             }
             Ok(PV::Int(i))
         }
-        py::Parsed::Unsure => fb("IS value"),
+        py::Parsed::Unsure => Err(Bad::Unsure),
         py::Parsed::Invalid => match py::parse_float(p) {
             py::Parsed::Ok(f) if f.is_finite() && f.abs() < 1e18 => {
                 let t = f.trunc();
@@ -650,9 +659,31 @@ fn is_piece<'a, 'b>(p: &str) -> R<PV<'a, 'b>> {
                     Ok(PV::Float(f))
                 }
             }
-            _ => fb("IS value pydicom cannot convert"),
+            py::Parsed::Ok(f) if f.is_nan() => Err(Bad::Retry),
+            py::Parsed::Invalid => Err(Bad::Retry),
+            _ => Err(Bad::Unsure),
         },
     }
+}
+
+/// DS/IS conversion; a value pydicom cannot convert is retried as SH, the
+/// first VR in pydicom's retry order (which always converts text).
+fn numeric_string<'a, 'b>(ctx: Ctx<'a, 'b>, val: &str, b: &'b [u8], f: fn(&str) -> Result<PV<'a, 'b>, Bad>) -> R<PV<'a, 'b>> {
+    let v = val.trim_end_matches([' ', '\0']);
+    let mut parts = Vec::new();
+    for p in v.split('\\') {
+        match f(p) {
+            Ok(x) => parts.push(x),
+            Err(Bad::Unsure) => return fb("DS/IS value"),
+            Err(Bad::Retry) => return text(ctx, b),
+        }
+    }
+    Ok(multi(parts))
+}
+
+fn text<'a, 'b>(ctx: Ctx<'a, 'b>, b: &'b [u8]) -> R<PV<'a, 'b>> {
+    let s = decode(ctx, b)?;
+    Ok(multi(s.split('\\').map(|p| PV::Str(rstrip_nul_sp(p).to_string())).collect()))
 }
 
 fn numbers<'a, 'b>(b: &[u8], little: bool, (size, fmt): (usize, char)) -> R<PV<'a, 'b>> {
@@ -702,14 +733,11 @@ fn convert<'a, 'b>(ctx: Ctx<'a, 'b>, e: &'a Elem<'b>, kind: Kind, b: &'b [u8]) -
         Kind::Str => multistring(&latin1(b), |p| Ok(PV::Str(p.to_string())))?,
         Kind::DS => {
             let s = latin1(b);
-            multistring(py::strip(&s), ds_piece)?
+            numeric_string(ctx, py::strip(&s), b, ds_piece)?
         }
-        Kind::IS => multistring(&latin1(b), is_piece)?,
+        Kind::IS => numeric_string(ctx, &latin1(b), b, is_piece)?,
         Kind::Num(size, fmt) => numbers(b, e.little, (size as usize, fmt))?,
-        Kind::Text => {
-            let s = decode(ctx, b)?;
-            multi(s.split('\\').map(|p| PV::Str(rstrip_nul_sp(p).to_string())).collect())
-        }
+        Kind::Text => text(ctx, b)?,
         Kind::SingleText => PV::Str(rstrip_nul_sp(&decode(ctx, b)?).to_string()),
         Kind::Bytes => PV::Bytes(b),
         Kind::PN => {

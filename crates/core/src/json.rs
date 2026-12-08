@@ -2,6 +2,7 @@
 //! same values: floats always carry a decimal point or exponent (so they stay
 //! floats), NaN and infinities use Python's NaN/Infinity tokens.
 
+use crate::meta::Outcome;
 use crate::py;
 use crate::value::{Row, V};
 
@@ -60,4 +61,34 @@ pub fn write_row(out: &mut String, r: &Row) {
         write_value(out, v);
     }
     out.push('}');
+}
+
+/// One file's result as `[0, rows]`, `[1, reason]` (skipped), `[2, reason]`
+/// (the Python reader must read it) or `[3, n]` (read at least n bytes).
+pub fn outcome_json(o: &Outcome) -> String {
+    let mut s = String::new();
+    match o {
+        Outcome::Rows { rows, .. } => {
+            s.push_str("[0,[");
+            for (i, r) in rows.iter().enumerate() {
+                if i > 0 {
+                    s.push(',');
+                }
+                write_row(&mut s, r);
+            }
+            s.push_str("]]");
+        }
+        Outcome::Skip(w) => {
+            s.push_str("[1,");
+            write_str(&mut s, w);
+            s.push(']');
+        }
+        Outcome::Fallback(w) => {
+            s.push_str("[2,");
+            write_str(&mut s, w);
+            s.push(']');
+        }
+        Outcome::NeedMore(n) => s.push_str(&format!("[3,{n}]")),
+    }
+    s
 }

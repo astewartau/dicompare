@@ -5,41 +5,12 @@
 //! or `[3, n]` (pass at least the first n bytes of the file and call again).
 //! The rows are exactly what dicompare's Python loader builds for the file.
 
-use dicompare_core::Outcome;
 use wasm_bindgen::prelude::*;
-
-fn outcome_json(o: &Outcome) -> String {
-    let mut s = String::new();
-    match o {
-        Outcome::Rows { rows, .. } => {
-            s.push_str("[0,[");
-            for (i, r) in rows.iter().enumerate() {
-                if i > 0 {
-                    s.push(',');
-                }
-                dicompare_core::json::write_row(&mut s, r);
-            }
-            s.push_str("]]");
-        }
-        Outcome::Skip(w) => {
-            s.push_str("[1,");
-            dicompare_core::json::write_str(&mut s, w);
-            s.push(']');
-        }
-        Outcome::Fallback(w) => {
-            s.push_str("[2,");
-            dicompare_core::json::write_str(&mut s, w);
-            s.push(']');
-        }
-        Outcome::NeedMore(n) => s.push_str(&format!("[3,{n}]")),
-    }
-    s
-}
 
 #[wasm_bindgen(js_name = loadOne)]
 pub fn load_one(path: &str, data: &[u8], file_size: f64) -> String {
     let complete = data.len() as f64 >= file_size;
-    outcome_json(&dicompare_core::load_one(data, complete, path))
+    dicompare_core::json::outcome_json(&dicompare_core::load_one(data, complete, path))
 }
 
 /// Bytes to read first from a file of this size.
