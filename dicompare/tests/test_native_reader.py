@@ -319,6 +319,32 @@ def test_nested_frame_sequence_is_flattened():
     assert len(df) == 3
 
 
+def test_nested_frame_sequence_keeps_colliding_values():
+    """A nested value whose name the row already has goes under
+    <Sequence>_<name>; a sequence with several items gives a list."""
+    ds = enhanced()
+    ds.CodeValue = "TOP"  # a top-level CodeValue already in the row
+    code = Dataset()
+    code.CodeValue = "113041"
+    code.CodeMeaning = "Apparent Diffusion Coefficient"
+    src1, src2 = Dataset(), Dataset()
+    src1.ReferencedFrameNumber = 1
+    src2.ReferencedFrameNumber = 2
+    deriv = Dataset()
+    deriv.DerivationCodeSequence = Sequence([code])
+    deriv.SourceImageSequence = Sequence([src1, src2])
+    ds.PerFrameFunctionalGroupsSequence[0].DerivationImageSequence = Sequence([deriv])
+    data = write(ds)
+    [(status, (rows, _))] = native.load_bytes(["f.dcm"], [data])
+    assert status == 0
+    row = rows[0]
+    assert row["CodeValue"] == "TOP"
+    assert row["DerivationCodeSequence_CodeValue"] == "113041"
+    assert row["CodeMeaning"] == "Apparent Diffusion Coefficient"
+    assert row["ReferencedFrameNumber"] == [1, 2]
+    assert dcm._load_one_dicom(data, "f.dcm", True)[0] == row
+
+
 def public_test_files():
     # pydicom ships these with the package (pydicom.data needs setuptools, so read the folders directly)
     import glob

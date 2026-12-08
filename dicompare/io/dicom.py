@@ -30,7 +30,10 @@ from pydicom.valuerep import DT, DSfloat, DSdecimal, IS
 from ..utils import safe_convert_value
 from ..config import NONZERO_FIELDS
 from ..processing.parallel_utils import process_items_in_processes
-from ..data_utils import make_dataframe_hashable, _process_dicom_metadata, prepare_session_dataframe
+from ..data_utils import (
+    make_dataframe_hashable, _process_dicom_metadata, prepare_session_dataframe,
+    _flatten_nested_dict, _reduce_flattened_keys, _convert_to_plain_python_types,
+)
 
 # --- IMPORT FOR CSA header parsing ---
 import warnings
@@ -479,18 +482,46 @@ def _extract_shared_functional_groups(shared_seq) -> Dict[str, Any]:
     return result
 
 
-def _frame_group_value(item, key):
+def _frame_group_item(item, nested):
     """
-    A value inside a per-frame functional group item. Nested sequences (such
-    as DiffusionGradientDirectionSequence inside MRDiffusionSequence) are
-    converted as in regular files, so that flattening turns them into
-    ordinary columns (e.g. DiffusionGradientOrientation); other values are
-    kept as pydicom gives them.
+    A per-frame functional group item as a dict of the values pydicom gives.
+    Nested sequences (such as DiffusionGradientDirectionSequence inside
+    MRDiffusionSequence) are left out and appended to ``nested`` as
+    (keyword, items converted as in regular files); see
+    ``_add_nested_frame_values``.
     """
-    value = item.get(key)
-    if isinstance(value, pydicom.sequence.Sequence) and len(value) > 0:
-        return _process_dicom_element(item[key])
-    return value
+    out = {}
+    for key in item.dir():
+        value = item.get(key)
+        if isinstance(value, pydicom.sequence.Sequence) and len(value) > 0:
+            nested.append((key, _process_dicom_element(item[key])))
+        else:
+            out[key] = value
+    return out
+
+
+def _add_nested_frame_values(row, nested):
+    """
+    Add the nested sequences of a frame to its row: each item is flattened as
+    in regular files (leaf names), giving one value per leaf name, or a list
+    of the items' values when the sequence has several items. The column is
+    the leaf name (e.g. DiffusionGradientOrientation), or
+    ``<Sequence>_<leaf>`` (e.g. DerivationCodeSequence_CodeValue) when the
+    row already has that name, so no value is lost.
+    """
+    for keyword, items in nested:
+        if not isinstance(items, (list, tuple)):
+            continue
+        leaves = [
+            _reduce_flattened_keys({k: _convert_to_plain_python_types(v) for k, v in _flatten_nested_dict(it).items()})
+            for it in items if isinstance(it, dict)
+        ]
+        names = list(dict.fromkeys(k for leaf in leaves for k in leaf))
+        for name in names:
+            values = [leaf.get(name) for leaf in leaves]
+            value = values[0] if len(values) == 1 else values
+            column = name if name not in row else f"{keyword}_{name}"
+            row[column] = value
 
 
 def _process_enhanced_dicom(ds, skip_pixel_data=True):
@@ -525,22 +556,16 @@ def _process_enhanced_dicom(ds, skip_pixel_data=True):
     enhanced_rows = []
     for frame_index, frame in enumerate(ds.PerFrameFunctionalGroupsSequence):
         frame_data = {}
+        nested = []
         for key in frame.dir():
             value = frame.get(key)
             if isinstance(value, pydicom.sequence.Sequence):
                 if len(value) == 1:
-                    sub_ds = value[0]
-                    sub_dict = {}
-                    for sub_key in sub_ds.dir():
-                        sub_dict[sub_key] = _frame_group_value(sub_ds, sub_key)
-                    frame_data[key] = sub_dict
+                    frame_data[key] = _frame_group_item(value[0], nested)
                 else:
                     sub_list = []
                     for item in value:
-                        sub_dict = {}
-                        for sub_key in item.dir():
-                            sub_dict[sub_key] = _frame_group_value(item, sub_key)
-                        sub_list.append(sub_dict)
+                        sub_list.append(_frame_group_item(item, nested))
                     frame_data[key] = sub_list
             else:
                 if isinstance(value, (list, MultiValue)):
@@ -553,6 +578,7 @@ def _process_enhanced_dicom(ds, skip_pixel_data=True):
 
         # Process metadata using simple function
         plain_merged = _process_dicom_metadata(merged)
+        _add_nested_frame_values(plain_merged, nested)
         enhanced_rows.append(plain_merged)
     return enhanced_rows
 

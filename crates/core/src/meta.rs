@@ -176,7 +176,8 @@ fn is_empty_like(v: Option<&V>) -> bool {
     }
 }
 
-fn process_metadata(md: &Row) -> R<Row> {
+/// `_reduce_flattened_keys` of the plain-typed `_flatten_nested_dict`.
+fn flatten_reduce(md: &Row) -> R<Row> {
     let mut flat = Row::new();
     flatten(md, "", &mut flat);
     let mut reduced = Row::new();
@@ -197,6 +198,11 @@ fn process_metadata(md: &Row) -> R<Row> {
             }
         }
     }
+    Ok(reduced)
+}
+
+fn process_metadata(md: &Row) -> R<Row> {
+    let mut reduced = flatten_reduce(md)?;
     for (src, tgt) in ENHANCED_TO_REGULAR_MAPPING {
         if reduced.contains_key(*src) {
             let src_has = !is_empty_like(reduced.get(*src));
@@ -267,20 +273,52 @@ fn raw(v: &PV) -> R<V> {
     })
 }
 
-/// A functional group item: values as pydicom gives them, except nested
-/// sequences, which are converted as in regular files (`_frame_group_value`)
-/// so that flattening makes ordinary columns of them.
-fn raw_item_dict(ctx: Ctx) -> R<Row> {
+/// A functional group item: values as pydicom gives them. Nested sequences
+/// are left out of the item and collected in `nested` (keyword and its items
+/// converted as in regular files), see [`add_nested`].
+fn raw_item_dict(ctx: Ctx, nested: &mut Vec<(String, V)>) -> R<Row> {
     let mut d = Row::new();
     for (kw, e) in reader::dir(ctx.ds) {
         let v = reader::get_by_tag(ctx, e)?;
-        let val = match &v {
-            PV::Seq(s) if !s.items().is_empty() => convert_value(ctx, &v, kw, 0)?.unwrap_or(V::None),
-            other => raw(other)?,
-        };
-        set(&mut d, kw, val);
+        match &v {
+            PV::Seq(s) if !s.items().is_empty() => {
+                nested.push((kw.to_string(), convert_value(ctx, &v, kw, 0)?.unwrap_or(V::None)));
+            }
+            other => set(&mut d, kw, raw(other)?),
+        }
     }
     Ok(d)
+}
+
+/// `_add_nested_frame_values`: each nested sequence's items flattened as in
+/// regular files; a value per leaf name (a list when the sequence has several
+/// items), under the leaf name, or `<Sequence>_<leaf>` when the row already
+/// has that name.
+fn add_nested(row: &mut Row, nested: &[(String, V)]) -> R<()> {
+    for (kw, items) in nested {
+        let V::List(items) = items else { continue };
+        let mut leaves = Vec::new();
+        for it in items {
+            if let V::Dict(d) = it {
+                leaves.push(flatten_reduce(d)?);
+            }
+        }
+        let mut names: Vec<String> = Vec::new();
+        for l in &leaves {
+            for k in l.keys() {
+                if !names.contains(k) {
+                    names.push(k.clone());
+                }
+            }
+        }
+        for name in names {
+            let mut values: Vec<V> = leaves.iter().map(|l| l.get(&name).cloned().unwrap_or(V::None)).collect();
+            let value = if values.len() == 1 { values.pop().unwrap() } else { V::List(values) };
+            let column = if row.contains_key(&name) { format!("{kw}_{name}") } else { name };
+            set(row, &column, value);
+        }
+    }
+    Ok(())
 }
 
 fn first_item<'x, 'b>(v: &'x PV<'x, 'b>) -> R<Option<&'x Dataset<'b>>> {
@@ -355,16 +393,17 @@ fn enhanced_rows(ctx: Ctx) -> R<Vec<Row>> {
     for (idx, frame) in frames.items().iter().enumerate() {
         let fctx = Ctx { ds: frame, parent: Some(&ctx) };
         let mut fd = Row::new();
+        let mut nested = Vec::new();
         for (kw, e) in reader::dir(frame) {
             let v = reader::get_by_tag(fctx, e)?;
             let val = match &v {
                 PV::Seq(s) if !s.items().is_empty() => {
                     if s.items().len() == 1 {
-                        V::Dict(raw_item_dict(Ctx { ds: &s.items()[0], parent: Some(&fctx) })?)
+                        V::Dict(raw_item_dict(Ctx { ds: &s.items()[0], parent: Some(&fctx) }, &mut nested)?)
                     } else {
                         let mut l = Vec::new();
                         for it in s.items() {
-                            l.push(V::Dict(raw_item_dict(Ctx { ds: it, parent: Some(&fctx) })?));
+                            l.push(V::Dict(raw_item_dict(Ctx { ds: it, parent: Some(&fctx) }, &mut nested)?));
                         }
                         V::List(l)
                     }
@@ -378,7 +417,9 @@ fn enhanced_rows(ctx: Ctx) -> R<Vec<Row>> {
         for (k, v) in fd {
             set(&mut merged, &k, v);
         }
-        rows.push(process_metadata(&merged)?);
+        let mut row = process_metadata(&merged)?;
+        add_nested(&mut row, &nested)?;
+        rows.push(row);
     }
     Ok(rows)
 }
