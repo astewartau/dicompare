@@ -6,7 +6,8 @@ for efficient data processing operations.
 """
 
 from .parallel_utils import (
-    process_items_parallel
+    process_items_parallel,
+    process_items_in_processes,
 )
 
 from .progress_utils import (
@@ -17,6 +18,7 @@ from .progress_utils import (
 __all__ = [
     # Parallel processing
     'process_items_parallel',
+    'process_items_in_processes',
 
     # Progress tracking
     'ProgressTracker',

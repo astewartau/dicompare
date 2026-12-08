@@ -6,6 +6,7 @@ import asyncio
 from dicompare.processing.parallel_utils import (
     process_items_parallel,
     process_items_sequential,
+    process_items_in_processes,
 )
 
 
@@ -144,3 +145,46 @@ class TestProcessItemsSequential:
         )
 
         assert results == [5, 3, 1, 4, 2]
+
+
+def _square_chunk(items, offset):
+    """Module-level chunk function so worker processes can import it."""
+    return [x * x + offset for x in items]
+
+
+class TestProcessItemsInProcesses:
+    """Tests for process_items_in_processes (worker processes, ordered results)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("workers", [1, 2, 4])
+    async def test_results_in_item_order(self, workers):
+        items = list(range(50))
+        progress = []
+        results = await process_items_in_processes(
+            items, _square_chunk, (1,), workers, progress_function=progress.append
+        )
+        assert results == [x * x + 1 for x in items]
+        assert progress[-1] == 100
+
+    @pytest.mark.asyncio
+    async def test_empty_items(self):
+        assert await process_items_in_processes([], _square_chunk, (0,), 4) == []
+
+    @pytest.mark.asyncio
+    async def test_broken_pool_falls_back_to_sequential(self, monkeypatch):
+        from concurrent.futures.process import BrokenProcessPool
+        import dicompare.processing.parallel_utils as pu
+
+        class BrokenPool:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def submit(self, *args, **kwargs):
+                raise BrokenProcessPool("worker could not start")
+
+        monkeypatch.setattr(pu, "_process_pool", lambda n: BrokenPool())
+        results = await process_items_in_processes([1, 2, 3], _square_chunk, (0,), 2)
+        assert results == [1, 4, 9]
