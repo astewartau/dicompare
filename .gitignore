@@ -7,6 +7,7 @@ dist/
 compliance_report.json
 spec.json
 data/
+!crates/core/data/
 TEST_DATA/
 # Files written by examples/dicompare_tutorial.ipynb
 examples/dicompare_tutorial_data/
