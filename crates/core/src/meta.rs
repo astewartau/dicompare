@@ -799,7 +799,7 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
         }
     }
     let Some(raw) = raw_csa else { return Ok(()) };
-    let find = |pat: &[u8]| raw.windows(pat.len()).position(|w| w == pat);
+    let find = |pat: &[u8]| find_bytes(raw, pat);
     let (Some(start), Some(end)) = (find(b"### ASCCONV BEGIN"), find(b"### ASCCONV END ###")) else { return Ok(()) };
     let stop = (end + 19).min(raw.len());
     let section = if start < stop { &raw[start..stop] } else { &[][..] };
@@ -961,6 +961,11 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
         }
     }
     Ok(())
+}
+
+/// `bytes.find(pat)`.
+fn find_bytes(hay: &[u8], pat: &[u8]) -> Option<usize> {
+    memchr::memmem::find(hay, pat)
 }
 
 fn cached_parse(section: &[u8]) -> R<std::sync::Arc<A>> {
