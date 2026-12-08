@@ -1,0 +1,87 @@
+# field	tag	type	fieldType	vr (from dicompare.interface.session_analysis.ui_field_info)
+SeriesDescription	0008,103E	string	standard	LO
+SequenceName	0018,0024	string	standard	SH
+SequenceVariant	0018,0021	list_string	standard	CS
+ScanningSequence	0018,0020	list_string	standard	CS
+ImageType	0008,0008	list_string	standard	CS
+Manufacturer	0008,0070	string	standard	LO
+ManufacturerModelName	0008,1090	string	standard	LO
+SoftwareVersion		string	derived	LO
+MRAcquisitionType	0018,0023	string	standard	CS
+SliceThickness	0018,0050	number	standard	DS
+PixelSpacing	0028,0030	list_number	standard	DS
+Rows	0028,0010	number	standard	US
+Columns	0028,0011	number	standard	US
+Slices		string	derived	LO
+AcquisitionMatrix	0018,1310	list_number	standard	US
+ReconstructionDiameter	0018,1100	number	standard	DS
+RepetitionTime	0018,0080	number	standard	DS
+EchoTime	0018,0081	number	standard	DS
+InversionTime	0018,0082	number	standard	DS
+FlipAngle	0018,1314	number	standard	DS
+EchoTrainLength	0018,0091	number	standard	IS
+GradientEchoTrainLength	0018,9241	number	standard	US
+NumberOfTemporalPositions	0020,0105	number	standard	IS
+NumberOfImagesInMosaic		string	derived	LO
+TemporalResolution	0020,0110	number	standard	DS
+SliceTiming		string	derived	LO
+DiffusionBValue	0018,9087	number	standard	FD
+DiffusionGradientOrientation	0018,9089	list_number	standard	FD
+ParallelAcquisitionTechnique	0018,9078	string	standard	CS
+ParallelReductionFactorInPlane	0018,9069	number	standard	FD
+AccelerationFactorPE		string	derived	LO
+PartialFourier	0018,9081	string	standard	CS
+SliceAccelerationFactor		string	derived	LO
+MultibandFactor		string	derived	LO
+PixelBandwidth	0018,0095	number	standard	DS
+BandwidthPerPixelPhaseEncode		string	derived	LO
+InPlanePhaseEncodingDirection	0018,1312	string	standard	CS
+NumberOfPhaseEncodingSteps	0018,0089	number	standard	IS
+PhaseEncodingDirectionPositive		string	derived	LO
+RectilinearPhaseEncodeReordering	0018,9034	string	standard	CS
+MagneticFieldStrength	0018,0087	number	standard	DS
+ImagingFrequency	0018,0084	number	standard	DS
+ImagedNucleus	0018,0085	string	standard	SH
+TransmitCoilName	0018,1251	string	standard	SH
+ReceiveCoilName	0018,1250	string	standard	SH
+CoilCombinationMethod		string	derived	LO
+SAR	0018,1316	number	standard	DS
+dBdt	0018,1318	number	standard	DS
+NumberOfAverages	0018,0083	number	standard	DS
+CoilType		string	derived	LO
+PercentSampling	0018,0093	number	standard	DS
+PercentPhaseFieldOfView	0018,0094	number	standard	DS
+ScanOptions	0018,0022	list_string	standard	CS
+AngioFlag	0018,0025	string	standard	CS
+TriggerTime	0018,1060	number	standard	DS
+TriggerSourceOrType	0018,1061	string	standard	LO
+BeatRejectionFlag	0018,1080	string	standard	CS
+LowRRValue	0018,1081	number	standard	IS
+HighRRValue	0018,1082	number	standard	IS
+SpoilingRFPhaseAngle		string	derived	LO
+PerfusionTechnique		string	derived	LO
+SpectrallySelectedExcitation	0018,9026	string	standard	CS
+SaturationRecovery	0018,9024	string	standard	CS
+SpectrallySelectedSuppression	0018,9025	string	standard	CS
+TimeOfFlightContrast	0018,9015	string	standard	CS
+SteadyStatePulseSequence	0018,9017	string	standard	CS
+PartialFourierDirection	0018,9036	string	standard	CS
+ArterialSpinLabelingType		string	derived	LO
+PostLabelDelay		string	derived	LO
+LabelingDuration		string	derived	LO
+BolusDuration		string	derived	LO
+LabelOffset		string	derived	LO
+InitialPostLabelDelay		string	derived	LO
+NumRFBlocks		string	derived	LO
+RFGap		string	derived	LO
+TagDuration		string	derived	LO
+TagRFFlipAngle		string	derived	LO
+TagRFDuration		string	derived	LO
+TagRFSeparation		string	derived	LO
+MeanTagGradient		string	derived	LO
+TagGradientAmplitude		string	derived	LO
+MaximumT1Opt		string	derived	LO
+TagPlaneDThickness		string	derived	LO
+PhiAdjust		string	derived	LO
+T1		string	derived	LO
+MeanGzx10		string	derived	LO
