@@ -30,6 +30,9 @@ def same(a, b):
         return type(a) is type(b) and len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
     if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
         return True
+    if isinstance(a, str) and isinstance(b, str):
+        # pydicom's UID is a str subclass; the Rust reader gives plain str
+        return str(a) == str(b)
     return type(a) is type(b) and a == b
 
 
@@ -235,16 +238,18 @@ def test_session_load_equal(tmp_path):
     files = {f"{i:03d}_{name}.dcm": data for i, (name, data) in enumerate(cases())}
     for k, v in files.items():
         (tmp_path / k).write_bytes(v)
+    blobs = {str(tmp_path / k): v for k, v in files.items()}
     with_native = dcm.load_dicom_session(session_dir=str(tmp_path))
-    from_bytes = dcm.load_dicom_session(dicom_bytes={str(tmp_path / k): v for k, v in files.items()})
+    from_bytes = dcm.load_dicom_session(dicom_bytes=blobs)
     saved, dcm._native = dcm._native, None
     try:
         python = dcm.load_dicom_session(session_dir=str(tmp_path))
+        python_bytes = dcm.load_dicom_session(dicom_bytes=blobs)
     finally:
         dcm._native = saved
     import pandas as pd
     pd.testing.assert_frame_equal(with_native, python, check_exact=True)
-    pd.testing.assert_frame_equal(from_bytes, python, check_exact=True)
+    pd.testing.assert_frame_equal(from_bytes, python_bytes, check_exact=True)
 
 
 def test_load_dicom_equal(tmp_path):
@@ -307,15 +312,17 @@ def test_nested_frame_sequence_is_read_by_python():
 
 
 def public_test_files():
-    from pydicom.data import get_charset_files, get_testdata_file
-    files = sorted(get_charset_files("*.dcm"))
+    # pydicom ships these with the package (pydicom.data needs setuptools, so read the folders directly)
+    import glob
+    import os
+    root = os.path.join(os.path.dirname(pydicom.__file__), "data")
+    files = sorted(glob.glob(os.path.join(root, "charset_files", "*.dcm")))
     for name in ("image_dfl.dcm", "meta_missing_tsyntax.dcm", "rtplan_truncated.dcm", "MR_small_bigendian.dcm",
                  "MR_small_implicit.dcm", "ExplVR_BigEnd.dcm", "UN_sequence.dcm", "badVR.dcm", "emri_small.dcm"):
-        try:
-            files.append(get_testdata_file(name))
-        except Exception:
-            pass
-    return [f for f in files if f]
+        path = os.path.join(root, "test_files", name)
+        if os.path.exists(path):
+            files.append(path)
+    return files
 
 
 @pytest.mark.parametrize("path", public_test_files(), ids=lambda p: p.rsplit("/", 1)[-1])

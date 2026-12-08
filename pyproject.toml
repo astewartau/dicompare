@@ -51,7 +51,7 @@ exclude = ["**/__pycache__/**", "**/*.pyc"]
 
 [tool.codespell]
 # Ref: https://github.com/codespell-project/codespell#using-a-config-file
-skip = '.git*,*.css,conftest.py'
+skip = '.git*,*.css,conftest.py,./crates/core/data,./target'
 check-hidden = true
 # some special typo-close "words", and base64 image data in notebook outputs
 ignore-regex = '\b(adRes)\b|"image/png": ".*"'

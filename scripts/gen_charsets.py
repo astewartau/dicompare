@@ -48,10 +48,10 @@ def write_two(name, decode, leads, trails):
                 assert ord(s) < 0xFFFF
                 found[(a, b)] = ord(s)
     lo, hi = min(a for a, _ in found), max(a for a, _ in found)
-    tlo, thi = min(b for _, b in found), max(b for _, b in found)
-    cells = [found.get((a, b), NONE16) for a in range(lo, hi + 1) for b in range(tlo, thi + 1)]
+    tlo, thigh = min(b for _, b in found), max(b for _, b in found)
+    cells = [found.get((a, b), NONE16) for a in range(lo, hi + 1) for b in range(tlo, thigh + 1)]
     with open(os.path.join(out, name + ".2"), "wb") as f:
-        f.write(bytes([lo, hi, tlo, thi]))
+        f.write(bytes([lo, hi, tlo, thigh]))
         f.write(struct.pack(f"<{len(cells)}H", *cells))
     print(name, "two-byte characters:", len(found))
 

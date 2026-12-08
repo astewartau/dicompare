@@ -108,7 +108,7 @@ struct Two {
 
 impl Two {
     fn parse(b: &[u8]) -> Two {
-        let cells = b[4..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let cells = b[4..].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
         Two { lead: (b[0], b[1]), trail: (b[2], b[3]), cells }
     }
     fn get(&self, a: u8, b: u8) -> Option<char> {
@@ -126,9 +126,11 @@ impl Two {
 }
 
 fn one(b: &[u8]) -> Vec<Option<char>> {
-    b.chunks_exact(4)
+    b.as_chunks::<4>()
+        .0
+        .iter()
         .map(|c| {
-            let v = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+            let v = u32::from_le_bytes(*c);
             if v == u32::MAX {
                 None
             } else {

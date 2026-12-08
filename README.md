@@ -30,6 +30,8 @@ dicompare supports validation against:
 pip install dicompare
 ```
 
+On Linux, macOS and Windows (x86-64 and ARM) the wheel includes a reader written in Rust that reads DICOM headers in parallel and gives the same results as the Python reader. On other platforms pip installs the pure-Python package, which uses the Python reader. Set `DICOMPARE_NO_NATIVE=1` to use the Python reader everywhere. Building from source needs a Rust toolchain.
+
 Alternatively, use the [web app](https://dicompare.neurodesk.org/) or [desktop app](https://github.com/astewartau/dicompare-web/releases) for a visual interface with no installation required.
 
 ## Command-line interface (CLI)
