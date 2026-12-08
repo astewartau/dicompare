@@ -1,0 +1,11 @@
+[package]
+name = "dicompare-core"
+description = "DICOM header and vendor-field parsing for dicompare (same rows as the Python reader)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+indexmap = "2"
+memchr = "2"
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }

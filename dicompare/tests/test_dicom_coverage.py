@@ -43,6 +43,13 @@ from dicompare.io.dicom import (
 )
 
 
+@pytest.fixture(autouse=True)
+def python_reader(monkeypatch):
+    """These tests cover the Python reader (the Rust reader's fallback) and
+    patch its internals, so they run with the Rust reader switched off."""
+    monkeypatch.setattr(dio, "_native", None)
+
+
 # --------------------------------------------------------------------------
 # Helpers to build DICOM datasets
 # --------------------------------------------------------------------------
@@ -618,15 +625,20 @@ def test_load_dicom_philips_asl_trigger_delay(tmp_path):
     # 'TriggerDelayTime' is not a standard DICOM keyword; register a data
     # dictionary entry so the metadata dict exposes it (as Philips scanners do
     # via their private tag), which drives the Philips PostLabelDelay branch.
-    from pydicom.datadict import add_dict_entry
+    from pydicom.datadict import add_dict_entry, keyword_dict
+    from pydicom._dicom_dict import DicomDictionary
     add_dict_entry(0x00181062, "DS", "TriggerDelayTime", "TriggerDelayTime")
-
-    ds = _make_base_dataset()
-    ds.Manufacturer = "Philips"
-    ds.add_new(0x00181062, "DS", "1800.0")  # TriggerDelayTime
-    path = _write_dataset(ds, tmp_path / "phil.dcm")
-    result = load_dicom(path)
-    assert result["PostLabelDelay"] == pytest.approx(1.8)
+    try:
+        ds = _make_base_dataset()
+        ds.Manufacturer = "Philips"
+        ds.add_new(0x00181062, "DS", "1800.0")  # TriggerDelayTime
+        path = _write_dataset(ds, tmp_path / "phil.dcm")
+        result = load_dicom(path)
+        assert result["PostLabelDelay"] == pytest.approx(1.8)
+    finally:
+        # Leave pydicom's dictionary as it was for the other tests.
+        DicomDictionary.pop(0x00181062, None)
+        keyword_dict.pop("TriggerDelayTime", None)
 
 
 def test_load_dicom_asl_type_from_protocol_name(tmp_path):

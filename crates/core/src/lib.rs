@@ -1,0 +1,42 @@
+//! dicompare-core: reads DICOM headers and vendor fields into the same
+//! per-file rows as dicompare's Python reader (`dicompare/io/dicom.py`, on
+//! pydicom 2.4, nibabel and twixtools), for the Python package (PyO3) and the
+//! web app (WASM).
+//!
+//! The reader follows the Python code step by step. Where a file needs
+//! something it does not reproduce exactly, it says so ([`Outcome::Fallback`])
+//! and the caller hands that file to the Python reader, so the rows are
+//! always the Python reader's rows.
+
+pub mod ascconv;
+pub mod charset;
+pub mod csa;
+pub mod dict;
+pub mod json;
+pub mod meta;
+pub mod py;
+pub mod reader;
+pub mod value;
+
+pub use meta::{load_dicom, load_one, Outcome, ENHANCED_TO_REGULAR_MAPPING, NONZERO_FIELDS};
+pub use value::{Row, V};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The pydicom version whose dictionaries are built in.
+pub fn pydicom_dictionary_version() -> &'static str {
+    let first = include_str!("../data/public.txt").lines().next().unwrap_or("");
+    first.trim_start_matches("# pydicom ").split(' ').next().unwrap_or("")
+}
+
+/// How many bytes to read first from a file of `size` bytes: enough for most
+/// headers (ReproIn Siemens headers are 120-170 KB).
+pub fn first_read_size(size: u64) -> usize {
+    size.min(192 * 1024) as usize
+}
+
+/// The next read size after [`Outcome::NeedMore`]: at least what was asked,
+/// at least double what was read, at most the file.
+pub fn next_read_size(have: usize, need: usize, size: u64) -> usize {
+    (need.max(have * 2) as u64).min(size) as usize
+}
