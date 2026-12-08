@@ -1,7 +1,7 @@
 //! Siemens CSA image header, read as nibabel's `csareader.read` reads it.
 
 use crate::py;
-use crate::reader::{fb, R};
+use crate::reader::{fb, skip, R};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
@@ -19,7 +19,7 @@ pub type Csa = HashMap<String, Vec<Item>>;
 
 fn i32_at(b: &[u8], p: usize) -> R<i32> {
     if p + 4 > b.len() {
-        return fb("CSA header truncated");
+        return skip("CSA header truncated");
     }
     Ok(i32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]))
 }
@@ -32,19 +32,21 @@ fn nt_str(b: &[u8]) -> Option<String> {
 
 pub fn read(b: &[u8]) -> R<Csa> {
     let n = b.len();
-    if n < 4 || &b[..4] != b"SV10" {
-        return fb("CSA1 header");
-    }
-    let mut ptr = 8usize;
+    let csa2 = n >= 4 && &b[..4] == b"SV10";
+    let mut ptr = if csa2 { 8usize } else { 0 };
     let n_tags = i32_at(b, ptr)? as u32;
+    i32_at(b, ptr + 4)?;
     ptr += 8; // n_tags, check
     if !(n_tags > 0 && n_tags <= 1000) {
-        return fb("CSA header tag count");
+        return skip("CSA header tag count");
     }
+    // CSA1 item lengths are offset by the item count of tag 1 (nibabel; its
+    // tag 0 cannot have items, as the count is only set at tag 1).
+    let mut tag0_n_items: Option<i32> = None;
     let mut out = Csa::new();
-    for _ in 0..n_tags {
+    for tag_no in 0..n_tags {
         if ptr + 84 > n {
-            return fb("CSA header truncated");
+            return skip("CSA header truncated");
         }
         let name = nt_str(&b[ptr..ptr + 64]);
         let vm = i32_at(b, ptr + 64)?;
@@ -52,28 +54,46 @@ pub fn read(b: &[u8]) -> R<Csa> {
         let n_items = i32_at(b, ptr + 76)?;
         ptr += 84;
         let mut n_values = if vm == 0 { n_items } else { vm };
+        if tag_no == 1 {
+            tag0_n_items = Some(n_items);
+        }
         let conv = match vr.as_deref() {
             Some("FL") | Some("FD") | Some("DS") => Some('f'),
             Some("SS") | Some("US") | Some("SL") | Some("UL") | Some("IS") => Some('i'),
             _ => None,
         };
         if n_items > 1000 {
-            return fb("CSA header item count");
+            return skip("CSA header item count");
         }
         let mut items = Vec::new();
         for item_no in 0..n_items.max(0) {
             let x1 = i32_at(b, ptr + 4)?;
             if ptr + 16 > n {
-                return fb("CSA header truncated");
+                return skip("CSA header truncated");
             }
             ptr += 16;
-            let item_len = x1;
-            if (ptr as i64 + item_len as i64) > n as i64 {
-                return fb("CSA item too long");
-            }
+            let item_len = if csa2 {
+                if (ptr as i64 + x1 as i64) > n as i64 {
+                    return skip("Item is too long, aborting read");
+                }
+                x1
+            } else {
+                let Some(t0) = tag0_n_items else {
+                    return skip("cannot access local variable 'tag0_n_items'");
+                };
+                let x0 = i32_at(b, ptr - 16)?;
+                let len = x0 - t0;
+                if len < 0 || (ptr as i64 + len as i64) > n as i64 {
+                    if item_no < vm {
+                        items.push(Item::Str(String::new()));
+                    }
+                    break;
+                }
+                len
+            };
             if item_no >= n_values {
                 if item_len != 0 {
-                    return fb("CSA assertion");
+                    return skip("CSA assertion");
                 }
                 continue;
             }
@@ -93,17 +113,17 @@ pub fn read(b: &[u8]) -> R<Csa> {
                     let t = match &text {
                         Some(t) => t.clone(),
                         None if raw.is_ascii() => raw.iter().map(|&c| c as char).collect(),
-                        None => return fb("CSA numeric item"),
+                        None => return skip("CSA numeric item"),
                     };
                     if k == 'f' {
                         match py::parse_float(&t) {
                             py::Parsed::Ok(f) => Item::Float(f),
-                            _ => return fb("CSA float item"),
+                            _ => return skip("CSA float item"),
                         }
                     } else {
                         match py::parse_int(&t) {
                             py::Parsed::Ok(i) => Item::Int(i),
-                            _ => return fb("CSA int item"),
+                            _ => return skip("CSA int item"),
                         }
                     }
                 }

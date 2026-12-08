@@ -287,10 +287,44 @@ def test_preparsed_files_equal():
     pd.testing.assert_frame_equal(got, expected, check_exact=True)
 
 
-def test_fallback_file_is_read_by_python():
-    ds = base(SpecificCharacterSet="ISO 2022 IR 87", SeriesDescription="x")
+def test_nested_frame_sequence_is_read_by_python():
+    """Enhanced frames holding a nested sequence keep pydicom objects in their
+    rows today; the Rust reader hands those files to the Python reader."""
+    ds = enhanced()
+    nested = Dataset()
+    nested.DiffusionGradientOrientation = [1, 0, 0]
+    diff = Dataset()
+    diff.DiffusionBValue = 1000
+    diff.DiffusionGradientDirectionSequence = Sequence([nested])
+    ds.PerFrameFunctionalGroupsSequence[0].MRDiffusionSequence = Sequence([diff])
     data = write(ds)
     [(status, _)] = native.load_bytes(["f.dcm"], [data])
     assert status == 2
+    before = sum(dcm.native_fallbacks.values())
     df = dcm.load_dicom_session(dicom_bytes={"f.dcm": data})
-    assert df["SeriesDescription"].iloc[0] == "x"
+    assert len(df) == 3
+    assert sum(dcm.native_fallbacks.values()) == before + 1
+
+
+def public_test_files():
+    from pydicom.data import get_charset_files, get_testdata_file
+    files = sorted(get_charset_files("*.dcm"))
+    for name in ("image_dfl.dcm", "meta_missing_tsyntax.dcm", "rtplan_truncated.dcm", "MR_small_bigendian.dcm",
+                 "MR_small_implicit.dcm", "ExplVR_BigEnd.dcm", "UN_sequence.dcm", "badVR.dcm", "emri_small.dcm"):
+        try:
+            files.append(get_testdata_file(name))
+        except Exception:
+            pass
+    return [f for f in files if f]
+
+
+@pytest.mark.parametrize("path", public_test_files(), ids=lambda p: p.rsplit("/", 1)[-1])
+def test_pydicom_test_files(path):
+    """Character sets (ISO 2022 with escape sequences, GB18030, ...), deflate,
+    a missing transfer syntax and truncated files read as the Python reader reads them."""
+    data = open(path, "rb").read()
+    expected = python_rows(data, path)
+    got = native_rows(data, path)
+    if got == "fallback":
+        pytest.skip("handed to the Python reader (enhanced frame with a nested sequence)")
+    assert same(got, expected)

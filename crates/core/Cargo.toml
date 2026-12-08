@@ -8,3 +8,4 @@ license.workspace = true
 [dependencies]
 indexmap = "2"
 memchr = "2"
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }

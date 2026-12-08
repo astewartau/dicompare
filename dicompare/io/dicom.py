@@ -9,6 +9,7 @@ This module contains all DICOM-specific I/O operations including:
 """
 
 import os
+import collections
 import functools
 import logging
 import pydicom
@@ -71,6 +72,9 @@ def _load_native():
 
 
 _native = _load_native()
+
+# Files the Rust reader handed to the Python reader in this process, by reason.
+native_fallbacks: "collections.Counter[str]" = collections.Counter()
 
 def _extract_inferred_metadata(ds: pydicom.Dataset) -> Dict[str, Any]:
     """
@@ -695,6 +699,8 @@ def load_dicom(
         if status == 0:
             rows, is_list = payload
             return rows if is_list else rows[0]
+        if status == 2:
+            native_fallbacks[payload] += 1
         # Anything else (including files that are not DICOM, which pydicom
         # rejects with its own error): let the Python reader handle it.
     ds_raw = _read_dataset(dicom_file, skip_pixel_data)
@@ -1276,7 +1282,17 @@ async def _load_items(
         else:
             keys = [dicom_items[i] for i in todo]
             native = _native.load_paths(keys)
-        todo = [i for i, key, (status, payload) in zip(todo, keys, native) if not take(i, key, status, payload)]
+        handed_back = [(i, payload) for i, key, (status, payload) in zip(todo, keys, native) if not take(i, key, status, payload)]
+        todo = [i for i, _ in handed_back]
+        if handed_back:
+            # Temporary safety net while the Rust reader replaces the Python
+            # one: count and log every file it hands back.
+            reasons = collections.Counter(reason for _, reason in handed_back)
+            native_fallbacks.update(reasons)
+            logger.info(
+                f"Rust reader handed {len(handed_back)} file(s) to the Python reader: "
+                + ", ".join(f"{r} ({n})" for r, n in reasons.most_common())
+            )
 
     if todo:
         python_results = await process_items_in_processes(

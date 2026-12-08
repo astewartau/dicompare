@@ -9,6 +9,7 @@
 //! always the Python reader's rows.
 
 pub mod ascconv;
+pub mod charset;
 pub mod csa;
 pub mod dict;
 pub mod json;

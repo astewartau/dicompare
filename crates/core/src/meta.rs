@@ -8,7 +8,7 @@ use crate::ascconv::{self, A};
 use crate::csa::{self, Csa, Item};
 use crate::dict;
 use crate::py::{self, Parsed};
-use crate::reader::{self, fb, Ctx, Dataset, PV, R};
+use crate::reader::{self, fb, skip, Ctx, Dataset, PV, R};
 use crate::value::{pop, set, Row, V};
 
 /// dicompare.config.NONZERO_FIELDS
@@ -490,7 +490,7 @@ fn csa_image_header(ctx: Ctx) -> R<Option<Csa>> {
     let Some(e) = ctx.ds.get(0x0029_0000 | (start + 0x10)) else { return Ok(None) };
     match reader::value(ctx, e)? {
         PV::Bytes(b) => Ok(Some(csa::read(b)?)),
-        _ => fb("CSA header is not bytes"),
+        _ => skip("CSA header is not bytes"),
     }
 }
 
@@ -550,7 +550,7 @@ fn csa_metadata(ctx: Ctx) -> R<Row> {
             PV::Int(n) => V::Float(1.0 / (b * n as f64)),
             PV::Float(0.0) => V::None,
             PV::Float(f) => V::Float(1.0 / (b * f)),
-            _ => return fb("recon matrix value"),
+            _ => return skip("unsupported operand type(s) for *"),
         },
         _ => V::None,
     };
@@ -592,7 +592,7 @@ fn inferred(ctx: Ctx) -> R<Row> {
         set(m, "ParallelReductionFactorOutOfPlane", V::Int(n));
     };
     if let Some(v) = reader::get_kw(ctx, "ImageComments")? {
-        let PV::Str(s) = v else { return fb("ImageComments is not text") };
+        let PV::Str(s) = v else { return skip("expected string or bytes-like object") };
         if s.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
             return fb("non-ASCII digits");
         }
@@ -602,7 +602,7 @@ fn inferred(ctx: Ctx) -> R<Row> {
     }
     if !m.contains_key("MultibandFactor") {
         if let Some(v) = reader::get_kw(ctx, "ProtocolName")? {
-            let PV::Str(s) = v else { return fb("ProtocolName is not text") };
+            let PV::Str(s) = v else { return skip("expected string or bytes-like object") };
             if s.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
                 return fb("non-ASCII digits");
             }
@@ -624,7 +624,11 @@ fn coil_from_string(v: Option<&V>) -> R<Option<bool>> {
         None | Some(V::None) => return Ok(None),
         Some(V::Float(f)) if f.is_nan() => return Ok(None),
         Some(V::Str(s)) if s.is_empty() => return Ok(None),
-        Some(V::List(_)) | Some(V::Dict(_)) => return fb("coil value is a list"),
+        // pd.isna on a list gives an array: ambiguous truth value unless it has one item
+        Some(V::List(l)) if l.len() == 1 => py::repr_of(&V::List(l.clone())),
+        Some(V::List(_)) | Some(V::Dict(_)) => {
+            return skip("The truth value of an array with more than one element is ambiguous")
+        }
         Some(other) => py::str_of(other),
     };
     if s.contains(';') {
@@ -673,7 +677,7 @@ fn metadata_from_dataset(ctx: Ctx) -> R<Meta> {
     let manufacturer = match reader::get_kw(ctx, "Manufacturer")? {
         None => String::new(),
         Some(PV::Str(s)) => py::upper(&s),
-        Some(_) => return fb("Manufacturer is not text"),
+        Some(_) => return skip("'MultiValue' object has no attribute 'upper'"),
     };
     let siemens = manufacturer.contains("SIEMENS");
     if siemens {
@@ -704,14 +708,14 @@ fn metadata_from_dataset(ctx: Ctx) -> R<Meta> {
         let gv = meta.val("(0043,102F)");
         let n = match py::to_int(&gv) {
             Parsed::Ok(n) => n,
-            _ => return fb("GE image type value"),
+            _ => return skip("GE image type value (0043,102F) is not 0-3"),
         };
         let mapped = match n {
             0 => "M",
             1 => "P",
             2 => "REAL",
             3 => "IMAGINARY",
-            _ => return fb("GE image type value"),
+            _ => return skip("GE image type value (0043,102F) is not 0-3"),
         };
         if meta.contains("ImageType") {
             let cur = meta.val("ImageType");
@@ -739,7 +743,7 @@ fn metadata_from_dataset(ctx: Ctx) -> R<Meta> {
                     }
                 }
                 Parsed::Invalid => {}
-                Parsed::Unsure => return fb("XA phase-encoding value"),
+                Parsed::Unsure => return skip("cannot convert float infinity to integer"),
             }
         }
     }
@@ -822,7 +826,7 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
             A::Float(f) => format!("Unknown ({})", py::float_repr(*f)),
             A::Str(s) => format!("Unknown ({s})"),
             A::Bool(b) => format!("Unknown ({})", if *b { "True" } else { "False" }),
-            _ => return fb("ucCoilCombineMode value"),
+            _ => return skip("unhashable type"),
         };
         meta.set("CoilCombinationMethod", V::Str(name));
     }
@@ -833,7 +837,7 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
             A::Int(i) if *i > 1 => meta.set("AccelerationFactorPE", V::Int(*i)),
             A::Float(f) if *f > 1.0 => meta.set("AccelerationFactorPE", V::Float(*f)),
             A::Int(_) | A::Float(_) | A::Bool(_) => {}
-            _ => return fb("lAccelFactPE value"),
+            _ => return skip("'>' not supported between instances"),
         }
     }
 
@@ -841,7 +845,7 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
     let seq_file = match ascconv::lookup(asc, "tSequenceFileName") {
         Some(a) if a.truthy() => match a {
             A::Str(s) => s.clone(),
-            _ => return fb("tSequenceFileName value"),
+            _ => return skip("object has no attribute 'upper'"),
         },
         _ => String::new(),
     };
@@ -943,7 +947,7 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
                     if f.is_nan() {
                         None
                     } else if f.is_infinite() {
-                        return fb("lRepetitions value");
+                        return skip("cannot convert float infinity to integer");
                     } else {
                         Some(f.trunc() as i128)
                     }
@@ -1088,6 +1092,7 @@ fn from_stop(s: reader::Stop) -> Outcome {
         reader::Stop::NeedMore(n) => Outcome::NeedMore(n),
         reader::Stop::Fallback(w) => Outcome::Fallback(w),
         reader::Stop::NotDicom(w) => Outcome::Skip(w),
+        reader::Stop::Skip(w) => Outcome::Skip(w),
     }
 }
 
@@ -1095,7 +1100,8 @@ fn from_stop(s: reader::Stop) -> Outcome {
 /// Python function would raise on come back as Fallback (or Skip for files
 /// without the DICM prefix, where pydicom raises InvalidDicomError).
 pub fn load_dicom(buf: &[u8], complete: bool) -> Outcome {
-    let file = match reader::read_file(buf, complete) {
+    let mut inflated = None;
+    let file = match reader::read_file(buf, complete, &mut inflated) {
         Ok(f) => f,
         Err(s) => return from_stop(s),
     };
@@ -1110,7 +1116,8 @@ pub fn load_dicom(buf: &[u8], complete: bool) -> Outcome {
 /// InstanceNumber, or Skip for the files dicompare skips (not DICOM, no
 /// Modality, no usable InstanceNumber).
 pub fn load_one(buf: &[u8], complete: bool, key: &str) -> Outcome {
-    let file = match reader::read_file(buf, complete) {
+    let mut inflated = None;
+    let file = match reader::read_file(buf, complete, &mut inflated) {
         Ok(f) => f,
         Err(s) => return from_stop(s),
     };

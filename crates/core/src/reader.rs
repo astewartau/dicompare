@@ -18,6 +18,9 @@ pub enum Stop {
     Fallback(String),
     /// Not a DICOM file (no DICM prefix): pydicom raises InvalidDicomError.
     NotDicom(String),
+    /// pydicom (or dicompare's Python code) raises on this file, so
+    /// dicompare skips it; the reason is the error it would log.
+    Skip(String),
 }
 
 pub type R<T> = Result<T, Stop>;
@@ -26,12 +29,22 @@ pub fn fb<T>(why: impl Into<String>) -> R<T> {
     Err(Stop::Fallback(why.into()))
 }
 
-/// Character set of a dataset, as pydicom resolves (0008,0005).
+pub fn skip<T>(why: impl Into<String>) -> R<T> {
+    Err(Stop::Skip(why.into()))
+}
+
+/// Character set of a dataset, as pydicom resolves (0008,0005): the
+/// Python codec names, or why they cannot be reproduced.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Charset {
-    Latin1,
-    Utf8,
+    Enc(Vec<String>),
     Unsupported(String),
+}
+
+impl Charset {
+    pub fn default_() -> Charset {
+        Charset::Enc(vec![crate::charset::DEFAULT.to_string()])
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -203,13 +216,11 @@ fn charset_of(e: &Elem) -> R<Charset> {
     };
     let s = latin1(raw);
     let s = s.trim_end_matches([' ', '\0']);
-    if s.contains('\\') {
-        return Ok(Charset::Unsupported(s.to_string()));
-    }
-    Ok(match s {
-        "" | "ISO_IR 6" | "ISO_IR 100" => Charset::Latin1,
-        "ISO_IR 192" => Charset::Utf8,
-        other => Charset::Unsupported(other.to_string()),
+    let terms: Vec<String> = if s.is_empty() { vec![] } else { s.split('\\').map(|t| t.to_string()).collect() };
+    Ok(match crate::charset::convert_encodings(&terms) {
+        Ok(e) => Charset::Enc(e),
+        Err(crate::charset::DecErr::Unsupported(w)) => Charset::Unsupported(w),
+        Err(crate::charset::DecErr::Invalid) => Charset::Unsupported(s.to_string()),
     })
 }
 
@@ -238,7 +249,7 @@ fn next_element<'b>(s: &mut Stream<'b>, implicit: bool, little: bool, stop: Stop
         } else if vr_is_len32(&v) {
             let ext = s.read(4)?;
             if ext.len() < 4 {
-                return fb("truncated element header");
+                return skip("unpack requires a buffer of 4 bytes");
             }
             length = u32_at(ext, little);
             vr = Some(v);
@@ -256,11 +267,9 @@ fn next_element<'b>(s: &mut Stream<'b>, implicit: bool, little: bool, stop: Stop
         let data = if length == 0 {
             Data::Empty
         } else {
-            let v = s.read(length as usize)?;
-            if v.len() < length as usize {
-                return fb("truncated element value");
-            }
-            Data::Raw(v)
+            // A value cut short by the end of the file is kept short, as
+            // pydicom does; reading then ends.
+            Data::Raw(s.read(length as usize)?)
         };
         return Ok(Some(Elem { tag, vr, length, data, implicit, little }));
     }
@@ -296,16 +305,14 @@ fn read_sequence<'b>(s: &mut Stream<'b>, implicit: bool, little: bool, bytelengt
     while undefined || s.pos - start < bytelength as usize {
         let hdr = s.read(8)?;
         if hdr.len() < 8 {
-            return fb("truncated sequence");
+            return skip(format!("No tag to read at file position {:X}", s.pos));
         }
         let tag = (u16_at(&hdr[0..2], little) as u32) << 16 | u16_at(&hdr[2..4], little) as u32;
         let length = u32_at(&hdr[4..8], little);
         if tag == SEQ_DELIM {
             break;
         }
-        if tag != ITEM {
-            return fb("expected a sequence item");
-        }
+        // pydicom warns about a tag other than Item here and reads the item anyway.
         let bl = if length == 0xFFFF_FFFF { None } else { Some(length as usize) };
         let ds = read_dataset(s, implicit, little, bl, StopWhen::Never, false, cs)?;
         items.push(ds);
@@ -320,7 +327,8 @@ pub struct File<'b> {
 
 /// Read a file (or the head of one: `complete` false) like
 /// `pydicom.dcmread(f, stop_before_pixels=True)`.
-pub fn read_file(buf: &[u8], complete: bool) -> R<File<'_>> {
+/// `inflated` holds the decompressed data set of a deflated file.
+pub fn read_file<'b>(buf: &'b [u8], complete: bool, inflated: &'b mut Option<Vec<u8>>) -> R<File<'b>> {
     let mut s = Stream { buf, pos: 0, complete };
     let pre = s.read(132)?;
     if pre.len() < 132 || &pre[128..132] != b"DICM" {
@@ -335,7 +343,7 @@ pub fn read_file(buf: &[u8], complete: bool) -> R<File<'_>> {
             return fb("implicit VR file meta");
         }
     }
-    let meta = read_dataset(&mut s, false, true, None, StopWhen::NotGroup2, true, &Charset::Latin1)?;
+    let meta = read_dataset(&mut s, false, true, None, StopWhen::NotGroup2, true, &Charset::default_())?;
     if let Some(first) = meta.elems.first() {
         if let Some(v) = first.vr {
             if vr_conv_kind(std::str::from_utf8(&v).unwrap_or("??")).is_none() {
@@ -365,7 +373,23 @@ pub fn read_file(buf: &[u8], complete: bool) -> R<File<'_>> {
                 Data::Empty => String::new(),
                 Data::Seq(_) => return fb("bad transfer syntax"),
             },
-            None => return fb("no transfer syntax"),
+            None => {
+                // pydicom guesses from the first element (issue 258).
+                let p = s.peek(6)?;
+                if p.len() < 6 {
+                    return skip("unpack requires a buffer of 6 bytes");
+                }
+                let group = u16::from_le_bytes([p[0], p[1]]);
+                let vr = latin1(&p[4..6]);
+                if vr_conv_kind(&vr).is_some() {
+                    implicit = false;
+                    if group >= 1024 {
+                        little = false;
+                    }
+                }
+                let ds = read_dataset(&mut s, implicit, little, None, StopWhen::PixelData, true, &Charset::default_())?;
+                return Ok(File { ds });
+            }
         };
         match ts.as_str() {
             "1.2.840.10008.1.2" => {}
@@ -374,11 +398,23 @@ pub fn read_file(buf: &[u8], complete: bool) -> R<File<'_>> {
                 implicit = false;
                 little = false;
             }
-            "1.2.840.10008.1.2.1.99" => return fb("deflated transfer syntax"),
+            "1.2.840.10008.1.2.1.99" => {
+                if !complete {
+                    return Err(Stop::NeedMore(usize::MAX));
+                }
+                let data = match miniz_oxide::inflate::decompress_to_vec(&buf[s.pos..]) {
+                    Ok(d) => d,
+                    Err(_) => return skip("Error -3 while decompressing data"),
+                };
+                let body: &'b [u8] = inflated.insert(data).as_slice();
+                let mut ds_stream = Stream { buf: body, pos: 0, complete: true };
+                let ds = read_dataset(&mut ds_stream, false, true, None, StopWhen::PixelData, true, &Charset::default_())?;
+                return Ok(File { ds });
+            }
             _ => implicit = false,
         }
     }
-    let ds = read_dataset(&mut s, implicit, little, None, StopWhen::PixelData, true, &Charset::Latin1)?;
+    let ds = read_dataset(&mut s, implicit, little, None, StopWhen::PixelData, true, &Charset::default_())?;
     Ok(File { ds })
 }
 
@@ -535,7 +571,7 @@ pub fn value<'a, 'b>(ctx: Ctx<'a, 'b>, e: &'a Elem<'b>) -> R<PV<'a, 'b>> {
     }
     let vr = resolved_vr(ctx, e)?;
     let Some(kind) = vr_conv_kind(&vr) else {
-        return fb(format!("unknown VR {vr}"));
+        return skip(format!("Unknown Value Representation '{vr}'"));
     };
     let mut v = match &e.data {
         Data::Empty | Data::Seq(_) => empty_value(&vr, kind),
@@ -559,7 +595,19 @@ pub fn value<'a, 'b>(ctx: Ctx<'a, 'b>, e: &'a Elem<'b>) -> R<PV<'a, 'b>> {
             };
         }
         if e.tag == 0x0028_3006 {
-            return fb("LUT data");
+            let Some(d) = ctx.ds.get(0x0028_3002) else {
+                return skip("Failed to resolve ambiguous VR for tag (0028,3006): 'Dataset' object has no attribute 'LUTDescriptor'");
+            };
+            let first = match value(ctx, d)? {
+                PV::Multi(items) => items.into_iter().next(),
+                _ => return skip("Failed to resolve ambiguous VR for tag (0028,3006)"),
+            };
+            if matches!(first, Some(PV::Int(1))) {
+                return match v {
+                    PV::Bytes(b) => numbers(b, e.little, (2, 'H')),
+                    other => Ok(other),
+                };
+            }
         }
     }
     Ok(v)
@@ -593,14 +641,15 @@ fn empty_value<'a, 'b>(vr: &str, kind: Kind) -> PV<'a, 'b> {
     }
 }
 
+/// pydicom's `decode_bytes` with the dataset's character set.
 fn decode(ctx: Ctx, b: &[u8]) -> R<String> {
-    if b.contains(&0x1b) {
-        return fb("escape sequences in text");
-    }
     match &ctx.ds.charset {
-        Charset::Latin1 => Ok(latin1(b)),
-        Charset::Utf8 => Ok(String::from_utf8_lossy(b).into_owned()),
-        Charset::Unsupported(c) => fb(format!("character set {c}")),
+        Charset::Enc(e) => match crate::charset::decode_bytes(b, e, &[0x0d, 0x0a, 0x09, 0x0c]) {
+            Ok(s) => Ok(s),
+            Err(crate::charset::DecErr::Unsupported(w)) => fb(w),
+            Err(crate::charset::DecErr::Invalid) => fb("undecodable text"),
+        },
+        Charset::Unsupported(c) => fb(c.clone()),
     }
 }
 
@@ -688,7 +737,7 @@ fn text<'a, 'b>(ctx: Ctx<'a, 'b>, b: &'b [u8]) -> R<PV<'a, 'b>> {
 
 fn numbers<'a, 'b>(b: &[u8], little: bool, (size, fmt): (usize, char)) -> R<PV<'a, 'b>> {
     if !b.len().is_multiple_of(size) {
-        return fb("value length not a multiple of the VR size");
+        return skip("Expected total bytes to be an even multiple of bytes per value");
     }
     let mut out = Vec::with_capacity(b.len() / size);
     for c in b.chunks_exact(size) {
@@ -762,7 +811,7 @@ fn convert<'a, 'b>(ctx: Ctx<'a, 'b>, e: &'a Elem<'b>, kind: Kind, b: &'b [u8]) -
             if b.len() == 4 {
                 PV::Int(((u16_at(&b[0..2], e.little) as i128) << 16) | u16_at(&b[2..4], e.little) as i128)
             } else if !b.len().is_multiple_of(4) {
-                return fb("AT value length");
+                return skip("unpack requires a buffer of 4 bytes");
             } else {
                 PV::Multi(
                     b.as_chunks::<4>()
