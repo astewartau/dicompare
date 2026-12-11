@@ -63,10 +63,8 @@ fn to_ascii_number(t: &str) -> Option<std::borrow::Cow<'_, str>> {
             out.push(c);
         } else if is_space(c) {
             out.push(' ');
-        } else if let Some(d) = decimal_value(c) {
-            out.push(char::from_digit(d, 10).unwrap());
         } else {
-            return None;
+            out.push(char::from_digit(decimal_value(c)?, 10).unwrap());
         }
     }
     Some(std::borrow::Cow::Owned(out))
