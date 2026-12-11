@@ -1,0 +1,22 @@
+# keyword	value_type (from dicompare.fields.FIELD_REGISTRY; only typed fields)
+PhaseEncodingDirectionPositive	number
+RepetitionTime	number
+EchoTime	number
+InversionTime	number
+SliceThickness	number
+SpacingBetweenSlices	number
+PixelBandwidth	number
+FlipAngle	number
+ImagingFrequency	number
+MagneticFieldStrength	number
+EchoSpacing	number
+SAR	number
+dBdt	number
+PercentPhaseFieldOfView	number
+PercentSampling	number
+PixelSpacing	list_number
+NumberOfDiffusionShells	number
+DiffusionBValues	list_number
+DirectionsPerShell	list_number
+NumberOfDiffusionVolumes	number
+NumberOfB0Volumes	number

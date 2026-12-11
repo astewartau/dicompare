@@ -10,7 +10,6 @@ from .session_analysis import (
     _analyze_dicom_session_core,
     analyze_dicom_files_for_web,
     analyze_dicom_files_for_ui,
-    validate_acquisition_direct,
 )
 from .protocols import (
     load_protocol_for_ui,

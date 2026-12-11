@@ -7,7 +7,6 @@ visualization, and data preparation for external consumption.
 
 from .session_analysis import (
     analyze_dicom_files_for_ui,
-    validate_acquisition_direct,
 )
 from .protocols import (
     load_protocol_for_ui,
@@ -23,7 +22,6 @@ from .schema_tools import (
 __all__ = [
     # Web utilities
     'analyze_dicom_files_for_ui',
-    'validate_acquisition_direct',
     'load_protocol_for_ui',
     'load_gradient_file_for_ui',
     'attach_gradient_files_to_acquisitions',

@@ -3,7 +3,7 @@
 //! `build_schema` and the UI shaping, written as the JSON text the web
 //! worker sends today (`json.dumps(acquisitions, default=str)`).
 
-use crate::grouping::{assign, clean_string, Assigned, DEFAULT_SERIES_FIELDS, DEFAULT_SETTINGS_FIELDS, GROUPING_COLUMNS};
+use crate::grouping::{assign, Assigned, DEFAULT_SERIES_FIELDS, DEFAULT_SETTINGS_FIELDS, GROUPING_COLUMNS};
 use crate::npsort;
 use crate::table::{fallback, groupby, py_str, Dtype, Fail, Res, Table};
 use crate::value::{Row, V};
@@ -354,7 +354,7 @@ fn build_schema(t: &Table, a: &Assigned, reference: &[&'static str]) -> Res<Inde
                 entry.series.push((format!("Series {:02}", i + 1), fields));
             }
         }
-        schema.insert(clean_string(name), entry);
+        schema.insert(crate::check::ui_name(name), entry);
     }
     Ok(schema)
 }

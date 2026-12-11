@@ -8,6 +8,13 @@
 //! `analyzeRecords(recordsJson, timestamp)` groups the rows of a whole session
 //! into the acquisition table dicompare-web shows (as dicompare's
 //! `analyze_dicom_files_for_ui` does).
+//!
+//! Validation: `new Session(recordsJson)` keeps a session's images (every
+//! field); `session.validate(uiAcquisitionJson, schemaJson, index)` and
+//! `validateRows(...)` (for acquisitions without images) return
+//! `{"results": [...], "jobs": [...]}`: the web app's result rows, with rule
+//! rows pending, and the rule jobs for `rules_host.py` in Pyodide;
+//! `finishResults(resultsJson, outcomesJson)` fills the rule outcomes in.
 
 use wasm_bindgen::prelude::*;
 
@@ -61,4 +68,70 @@ pub fn analyze_records(records_json: &str, timestamp: &str) -> Analysis {
 #[wasm_bindgen]
 pub fn version() -> String {
     dicompare_core::VERSION.to_string()
+}
+
+/// A session's images (every field) for validation.
+#[wasm_bindgen]
+pub struct Session {
+    data: dicompare_core::check::Data,
+}
+
+#[wasm_bindgen]
+impl Session {
+    /// From the parse workers' records JSON. Throws when the session needs
+    /// Python (a file only the Python reader reads, or grouping it alone does).
+    #[wasm_bindgen(constructor)]
+    pub fn new(records_json: &str) -> Result<Session, JsError> {
+        use dicompare_core::table::Fail;
+        match dicompare_core::check::data_from_records_json(records_json) {
+            Ok(data) => Ok(Session { data }),
+            Err(Fail::Error(m)) | Err(Fail::Fallback(m)) => Err(JsError::new(&m)),
+        }
+    }
+
+    /// Acquisition names as the web app shows them.
+    #[wasm_bindgen(js_name = acquisitionNames)]
+    pub fn acquisition_names(&self) -> Vec<String> {
+        self.data.acquisitions().iter().map(|a| dicompare_core::check::ui_name(a)).collect()
+    }
+
+    /// Validates the web app's acquisition (by protocolName) against a schema
+    /// acquisition; falls back to the acquisition's own rows when this
+    /// session does not hold it.
+    pub fn validate(&self, ui_acquisition_json: &str, schema_json: &str, index: Option<u32>) -> Result<String, JsError> {
+        validate_with(Some(&self.data), ui_acquisition_json, schema_json, index)
+    }
+
+    /// Whether this session holds the acquisition the web app shows under this name.
+    pub fn has(&self, name: &str) -> bool {
+        dicompare_core::check::find_acquisition(&self.data, name).is_some()
+    }
+}
+
+fn validate_with(
+    data: Option<&dicompare_core::check::Data>,
+    ui_acquisition_json: &str,
+    schema_json: &str,
+    index: Option<u32>,
+) -> Result<String, JsError> {
+    let ui: serde_json::Value = serde_json::from_str(ui_acquisition_json).map_err(|e| JsError::new(&e.to_string()))?;
+    let schema: serde_json::Value = serde_json::from_str(schema_json).map_err(|e| JsError::new(&e.to_string()))?;
+    dicompare_core::check::validate_ui(data, &ui, &schema, index.map(|i| i as usize))
+        .map(|v| v.to_string())
+        .map_err(|e| JsError::new(&e))
+}
+
+/// Validation for an acquisition without images (rows from its table).
+#[wasm_bindgen(js_name = validateRows)]
+pub fn validate_rows(ui_acquisition_json: &str, schema_json: &str, index: Option<u32>) -> Result<String, JsError> {
+    validate_with(None, ui_acquisition_json, schema_json, index)
+}
+
+/// Result rows with the rule outcomes (from rules_host.run_jobs) filled in.
+#[wasm_bindgen(js_name = finishResults)]
+pub fn finish_results(results_json: &str, outcomes_json: &str) -> Result<String, JsError> {
+    let mut r: serde_json::Value = serde_json::from_str(results_json).map_err(|e| JsError::new(&e.to_string()))?;
+    let o: serde_json::Value = serde_json::from_str(outcomes_json).map_err(|e| JsError::new(&e.to_string()))?;
+    dicompare_core::check::finish_ui(&mut r, &dicompare_core::check::outcomes_from_json(&o));
+    Ok(r.to_string())
 }

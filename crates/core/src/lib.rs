@@ -7,8 +7,12 @@
 //! something it does not reproduce exactly, it says so ([`Outcome::Fallback`])
 //! and the caller hands that file to the Python reader, so the rows are
 //! always the Python reader's rows.
+//!
+//! [`check`] validates acquisitions against schemas (stage 3); Python rules
+//! run in the host (`rules_host.py`).
 
 pub mod ascconv;
+pub mod check;
 pub mod charset;
 pub mod csa;
 pub mod dict;
@@ -18,6 +22,7 @@ pub mod npsort;
 pub mod json;
 pub mod meta;
 pub mod py;
+pub mod pyval;
 pub mod reader;
 pub mod table;
 pub mod ui;
