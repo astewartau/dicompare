@@ -1,7 +1,7 @@
 {
   "name": "Generic Spine Protocol",
   "description": "Standardized quantitative spinal cord imaging protocol for multi-vendor 3.0T MRI systems. Based on the spine-generic protocol (Cohen-Adad et al., Nature Protocols 2021). Designed for cross-vendor compatibility (GE, Siemens, Philips) enabling reproducible quantitative spinal cord imaging across 42+ research sites.",
-  "version": "r20210521-2",
+  "version": "r20210521-3",
   "authors": [
     "Spine Generic Protocol Contributors",
     "Ashley Stewart"
@@ -61,7 +61,8 @@
           "value": 2,
           "vr": "FD",
           "dataType": "number",
-          "tolerance": 0.5
+          "tolerance": 0.5,
+          "optional": true
         },
         {
           "field": "PixelSpacing",
@@ -102,7 +103,8 @@
           "vr": "SH",
           "dataType": "string",
           "severity": "warning",
-          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness."
+          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness.",
+          "optional": true
         },
         {
           "field": "NumberOfAverages",
@@ -626,7 +628,8 @@
           "vr": "SH",
           "dataType": "string",
           "severity": "warning",
-          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness."
+          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness.",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -1144,7 +1147,8 @@
           "min": 1,
           "max": 2,
           "severity": "warning",
-          "notes": "ZOOMit protocols use no in-plane acceleration (factor 1); full-FOV Siemens protocols use 2. Most Siemens DWI in the spine-generic dataset reports no factor, so this cannot be required."
+          "notes": "ZOOMit protocols use no in-plane acceleration (factor 1); full-FOV Siemens protocols use 2. Most Siemens DWI in the spine-generic dataset reports no factor, so this cannot be required.",
+          "optional": true
         },
         {
           "field": "PixelSpacing",
@@ -1167,7 +1171,8 @@
           "dataType": "number",
           "tolerance": 0.25,
           "severity": "warning",
-          "notes": "Fractions from 0.625 to 0.97 appear in the spine-generic dataset. Recorded rather than required: not every vendor's DICOM exposes this as a fraction."
+          "notes": "Fractions from 0.625 to 0.97 appear in the spine-generic dataset. Recorded rather than required: not every vendor's DICOM exposes this as a fraction.",
+          "optional": true
         },
         {
           "field": "InPlanePhaseEncodingDirection",
@@ -1183,7 +1188,8 @@
           "vr": "SH",
           "dataType": "string",
           "severity": "warning",
-          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness."
+          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness.",
+          "optional": true
         },
         {
           "field": "NumberOfAverages",
@@ -1542,7 +1548,8 @@
           "value": 2,
           "vr": "FD",
           "dataType": "number",
-          "tolerance": 0.5
+          "tolerance": 0.5,
+          "optional": true
         },
         {
           "field": "PixelSpacing",
@@ -1583,7 +1590,8 @@
           "vr": "SH",
           "dataType": "string",
           "severity": "warning",
-          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness."
+          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness.",
+          "optional": true
         },
         {
           "field": "NumberOfAverages",
@@ -1841,7 +1849,8 @@
           "value": 2,
           "vr": "FD",
           "dataType": "number",
-          "tolerance": 0.5
+          "tolerance": 0.5,
+          "optional": true
         },
         {
           "field": "PixelSpacing",
@@ -1882,7 +1891,8 @@
           "vr": "SH",
           "dataType": "string",
           "severity": "warning",
-          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness."
+          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness.",
+          "optional": true
         },
         {
           "field": "NumberOfAverages",
@@ -2412,7 +2422,8 @@
           "value": 2,
           "vr": "FD",
           "dataType": "number",
-          "tolerance": 0.5
+          "tolerance": 0.5,
+          "optional": true
         },
         {
           "field": "PixelSpacing",
@@ -2444,7 +2455,8 @@
           "vr": "SH",
           "dataType": "string",
           "severity": "warning",
-          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness."
+          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness.",
+          "optional": true
         },
         {
           "field": "NumberOfAverages",
@@ -2858,7 +2870,8 @@
           "value": 2,
           "vr": "FD",
           "dataType": "number",
-          "tolerance": 0.5
+          "tolerance": 0.5,
+          "optional": true
         },
         {
           "field": "PixelSpacing",
@@ -2890,7 +2903,8 @@
           "vr": "SH",
           "dataType": "string",
           "severity": "warning",
-          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness."
+          "notes": "Proton imaging in every spine-generic protocol. Recorded for completeness.",
+          "optional": true
         },
         {
           "field": "NumberOfAverages",
@@ -3350,7 +3364,7 @@
       "id": "validate_supported_vendor",
       "name": "Supported Vendor",
       "description": "The spine-generic protocol is validated for GE, Siemens, and Philips scanners.",
-      "implementation": "manufacturer = value['Manufacturer'].iloc[0].upper() if 'Manufacturer' in value.columns else ''\nif not any(vendor in manufacturer for vendor in ['GE', 'SIEMENS', 'PHILIPS']):\n    raise ValidationError(f\"Manufacturer '{manufacturer}' is not in the validated vendor list (GE, Siemens, Philips). Protocol compliance may vary.\")",
+      "implementation": "m = value['Manufacturer'].iloc[0] if 'Manufacturer' in value.columns else ''\nmanufacturer = m.upper() if isinstance(m, str) else ''\nif not any(vendor in manufacturer for vendor in ['GE', 'SIEMENS', 'PHILIPS']):\n    raise ValidationError(f\"Manufacturer '{manufacturer}' is not in the validated vendor list (GE, Siemens, Philips). Protocol compliance may vary.\")\n",
       "fields": [
         "Manufacturer"
       ],

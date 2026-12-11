@@ -18,6 +18,11 @@
       "type": "string",
       "description": "Version identifier for the schema"
     },
+    "formatVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Schema format version. Schemas without it keep the old reading of rule errors: an error whose message says \"not found\" counts as not applicable. With it, rules raise ValidationNotApplicable for that."
+    },
     "authors": {
       "type": "array",
       "items": { "type": "string" },
@@ -104,6 +109,10 @@
           "type": "string",
           "enum": ["error", "warning"],
           "description": "Compliance severity when this constraint is not met. 'error' (default) marks the constraint as a requirement; 'warning' records it as reference information — the value describes what the reference protocol used, but differing does not make data non-compliant."
+        },
+        "optional": {
+          "type": "boolean",
+          "description": "The field may be absent from the data: a missing value is reported as not applicable instead of failing. For fields only some vendors or file formats provide. Values that are present are still checked."
         },
         "notes": {
           "type": "string",

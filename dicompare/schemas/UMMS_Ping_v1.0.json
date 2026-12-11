@@ -1,7 +1,7 @@
 {
   "name": "UMMS PING",
   "description": "Pediatric Imaging, Neurocognition, and Genetics (PING) study protocol - UMMS site implementation on Philips Achieva 3T. Multi-site pediatric neuroimaging study (ages 3-20) with standardized high-resolution structural MRI, diffusion MRI (HARDI), and resting-state fMRI.",
-  "version": "1.0",
+  "version": "1.1",
   "authors": [
     "Christian Haselgrove"
   ],
@@ -121,7 +121,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 64
+          "value": 64,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -136,12 +137,14 @@
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 1
+          "value": 1,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "YES"
+          "value": "YES",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -174,17 +177,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -233,32 +239,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "LONGITUDINAL"
+          "value": "LONGITUDINAL",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [],
@@ -382,7 +394,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 0
+          "value": 0,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -397,12 +410,14 @@
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 1
+          "value": 1,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -435,17 +450,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -494,32 +512,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [],
@@ -644,7 +668,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 240
+          "value": 240,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -659,17 +684,20 @@
         {
           "field": "ParallelAcquisitionTechnique",
           "tag": "0018,9078",
-          "value": "SENSE"
+          "value": "SENSE",
+          "optional": true
         },
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 1
+          "value": 1,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -702,17 +730,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -761,27 +792,32 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "LONGITUDINAL"
+          "value": "LONGITUDINAL",
+          "optional": true
         }
       ],
       "series": [],
@@ -905,7 +941,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 95
+          "value": 95,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -920,12 +957,14 @@
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 1
+          "value": 1,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -958,17 +997,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -1017,32 +1059,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "FAT"
+          "value": "FAT",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [],
@@ -1166,7 +1214,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 95
+          "value": 95,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -1181,12 +1230,14 @@
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 1
+          "value": 1,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -1219,17 +1270,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -1278,32 +1332,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "FAT"
+          "value": "FAT",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [],
@@ -1427,7 +1487,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 95
+          "value": 95,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -1442,12 +1503,14 @@
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 1
+          "value": 1,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -1480,17 +1543,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -1539,32 +1605,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "FAT"
+          "value": "FAT",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [],
@@ -1687,7 +1759,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 29
+          "value": 29,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -1702,17 +1775,20 @@
         {
           "field": "ParallelAcquisitionTechnique",
           "tag": "0018,9078",
-          "value": "SENSE"
+          "value": "SENSE",
+          "optional": true
         },
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 3
+          "value": 3,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -1745,17 +1821,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -1804,32 +1883,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "FAT"
+          "value": "FAT",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [],
@@ -2313,7 +2398,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 95
+          "value": 95,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -2328,12 +2414,14 @@
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 1
+          "value": 1,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -2366,17 +2454,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -2425,32 +2516,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "FAT"
+          "value": "FAT",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [],
@@ -2567,7 +2664,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 29
+          "value": 29,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -2582,17 +2680,20 @@
         {
           "field": "ParallelAcquisitionTechnique",
           "tag": "0018,9078",
-          "value": "SENSE"
+          "value": "SENSE",
+          "optional": true
         },
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 3
+          "value": 3,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -2625,17 +2726,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -2684,32 +2788,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "FAT"
+          "value": "FAT",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [],
@@ -2828,7 +2938,8 @@
         {
           "field": "GradientEchoTrainLength",
           "tag": "0018,9241",
-          "value": 95
+          "value": 95,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -2838,12 +2949,14 @@
         {
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
-          "value": 1
+          "value": 1,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -2876,17 +2989,20 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "B"
+          "value": "B",
+          "optional": true
         },
         {
           "field": "ReceiveCoilName",
           "tag": "0018,1250",
-          "value": "SENSE-Head-8"
+          "value": "SENSE-Head-8",
+          "optional": true
         },
         {
           "field": "SAR",
@@ -2935,32 +3051,38 @@
         {
           "field": "SpectrallySelectedExcitation",
           "tag": "0018,9026",
-          "value": "WATER"
+          "value": "WATER",
+          "optional": true
         },
         {
           "field": "SaturationRecovery",
           "tag": "0018,9024",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SpectrallySelectedSuppression",
           "tag": "0018,9025",
-          "value": "FAT"
+          "value": "FAT",
+          "optional": true
         },
         {
           "field": "TimeOfFlightContrast",
           "tag": "0018,9015",
-          "value": "NO"
+          "value": "NO",
+          "optional": true
         },
         {
           "field": "SteadyStatePulseSequence",
           "tag": "0018,9017",
-          "value": "NONE"
+          "value": "NONE",
+          "optional": true
         },
         {
           "field": "PartialFourierDirection",
           "tag": "0018,9036",
-          "value": "FREQUENCY"
+          "value": "FREQUENCY",
+          "optional": true
         }
       ],
       "series": [

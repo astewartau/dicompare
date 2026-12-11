@@ -1,7 +1,7 @@
 {
   "name": "UK Biobank",
   "description": "Brain imaging protocol for the UK Biobank prospective epidemiological study (~100,000 participants). Acquired on Siemens Skyra 3T scanners at dedicated imaging centers across the UK. Protocol version 4.0.\n\nReference: Miller, K.L., et al. (2016). Multimodal population brain imaging in the UK Biobank prospective epidemiological study. Nature Neuroscience, 19(11), 1523-1536.",
-  "version": "1.0",
+  "version": "1.1",
   "authors": [
     "Ashley Stewart"
   ],
@@ -156,12 +156,14 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "Body"
+          "value": "Body",
+          "optional": true
         },
         {
           "field": "PercentSampling",
@@ -325,7 +327,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -358,12 +361,14 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "Body"
+          "value": "Body",
+          "optional": true
         },
         {
           "field": "PercentSampling",
@@ -534,7 +539,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 3
+          "value": 3,
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -567,12 +573,14 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "Body"
+          "value": "Body",
+          "optional": true
         },
         {
           "field": "PercentSampling",
@@ -1388,12 +1396,14 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "Body"
+          "value": "Body",
+          "optional": true
         },
         {
           "field": "PercentSampling",
@@ -1675,12 +1685,14 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "Body"
+          "value": "Body",
+          "optional": true
         },
         {
           "field": "PercentSampling",
@@ -1848,7 +1860,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "PixelBandwidth",
@@ -1881,12 +1894,14 @@
         {
           "field": "ImagedNucleus",
           "tag": "0018,0085",
-          "value": "1H"
+          "value": "1H",
+          "optional": true
         },
         {
           "field": "TransmitCoilName",
           "tag": "0018,1251",
-          "value": "Body"
+          "value": "Body",
+          "optional": true
         },
         {
           "field": "PercentSampling",

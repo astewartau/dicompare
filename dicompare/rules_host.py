@@ -325,7 +325,13 @@ def run_test_case(rule, test_data, params=None):
         count = int(df["Count"].sum()) if "Count" in df.columns else len(df)
         value = pd.DataFrame({"Count": [count]})
     if "SliceCount" in names:
-        value["SliceCount"] = value["Count"]
+        if "SliceCount" in df.columns and df["SliceCount"].notna().any():
+            if data_cols:
+                value["SliceCount"] = g["SliceCount"].max().reset_index(drop=True)
+            else:
+                value["SliceCount"] = df["SliceCount"].max()
+        else:
+            value["SliceCount"] = value["Count"]
     status, message = run_rule(rule.get('implementation', ''), value, rule_params(rule, params),
                                rule.get('name', rule.get('id', 'rule')), _registry_types())
     return {

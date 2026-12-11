@@ -1,11 +1,15 @@
 [
-  "ASL_Clinical_Guidelines_v1.0.json",
-  "Generic_Spine_v1.0.json",
   "MS_CMSC_Guidelines_v1.0.json",
-  "MY-RADS_Myeloma_v1.0.json",
+  "ASL_Clinical_Guidelines_v1.0.json",
   "QSM_Consensus_Guidelines_v1.0.json",
+  "HC-ChiSep_Validation_v1.0.json",
+  "MY-RADS_Myeloma_v1.0.json",
   "UK_Biobank_v1.0.json",
   "UMMS_Ping_v1.0.json",
+  "Generic_Spine_v1.0.json",
+  "hcp_schema.json",
   "abcd_schema_cleaned.json",
-  "hcp_schema.json"
+  "SeedSeg_Prostate_T1w_v1.0.json",
+  "Axon_diameter_mapping_v1.2.json",
+  "Protocols_for_DWI_analysis_v1.1.json"
 ]

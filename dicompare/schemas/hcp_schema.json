@@ -1,7 +1,7 @@
 {
   "name": "Human Connectome Project (HCP) Young Adult 3T Protocol",
   "description": "Human Connectome Project (HCP) Young Adult 3T imaging protocol.\n\nThe HCP scanned 1,200 healthy young adults (ages 22-35) at Washington University in St. Louis using a customized Siemens Skyra 3T scanner (\"Connectome Skyra\") with enhanced gradient coils (100 mT/m maximum gradient strength for diffusion, ~42 mT/m for imaging).\n\nThe protocol includes high-resolution structural imaging (0.7mm), fast functional MRI with multiband acceleration (TR=720ms, MB=8), and high angular resolution diffusion imaging (1.25mm, multi-shell).\n\nProtocol parameters extracted from: HCP S1200 Release Reference Manual - Appendix I (March 2017)\n\nReferences:\n- Van Essen et al. (2012) \"The Human Connectome Project: A data acquisition perspective.\" NeuroImage 62:2222-2231\n- Ugurbil et al. (2013) \"Pushing spatial and temporal resolution for functional and diffusion MRI in the Human Connectome Project.\" NeuroImage 80:80-104\n- Barch et al. (2013) \"Function in the human connectome: Task-fMRI and individual differences in behavior.\" NeuroImage 80:169-189\n- Glasser et al. (2016) \"The Human Connectome Project's neuroimaging approach.\" Nature Neuroscience 19:1175-1187\n\nProtocol source: https://www.humanconnectome.org/hcp-protocols-ya-3t-imaging",
-  "version": "1.0",
+  "version": "1.1",
   "authors": [
     "Human Connectome Project Consortium",
     "WU-Minn HCP Consortium"
@@ -123,7 +123,8 @@
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
           "value": 2,
-          "tolerance": 0.1
+          "tolerance": 0.1,
+          "optional": true
         }
       ],
       "series": [],
@@ -223,7 +224,8 @@
           "field": "ParallelReductionFactorInPlane",
           "tag": "0018,9069",
           "value": 2,
-          "tolerance": 0.1
+          "tolerance": 0.1,
+          "optional": true
         }
       ],
       "series": [],
@@ -294,7 +296,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 1
+          "value": 1,
+          "optional": true
         }
       ],
       "series": [],
@@ -411,7 +414,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -533,7 +537,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -655,7 +660,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -777,7 +783,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -899,7 +906,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -1021,7 +1029,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -1143,7 +1152,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -1265,7 +1275,8 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 8
+          "value": 8,
+          "optional": true
         },
         {
           "field": "NumberOfTemporalPositions",
@@ -1391,12 +1402,14 @@
         {
           "field": "MultibandFactor",
           "tag": "derived",
-          "value": 3
+          "value": 3,
+          "optional": true
         },
         {
           "field": "PartialFourier",
           "tag": "0018,9081",
-          "value": "YES"
+          "value": "YES",
+          "optional": true
         }
       ],
       "series": [],

@@ -76,6 +76,7 @@ name = "dicompare-wasm"
 version = "0.0.0"
 dependencies = [
  "dicompare-core",
+ "serde_json",
  "wasm-bindgen",
 ]
 
