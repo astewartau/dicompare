@@ -105,7 +105,6 @@ NONZERO_FIELDS = [
 ]
 
 # Maximum difference score for field matching
-MAX_DIFF_SCORE = 10
 
 # Comprehensive DICOM field list for web interface
 # Used by both schema generation and compliance checking components

@@ -15,7 +15,7 @@ import dicompare
 from dicompare.schemas import get_bundled_schema_path
 from dicompare.tests.test_dicom_factory import create_test_dicom_series, create_multi_echo_series
 from dicompare.validation import check_acquisition_compliance
-from dicompare.validation.helpers import ComplianceStatus
+from dicompare.tests.test_helpers import ComplianceStatus
 from dicompare.tests.test_helpers import check_session_compliance
 
 

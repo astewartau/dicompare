@@ -7,25 +7,7 @@ import tempfile
 
 from dicompare.validation import check_acquisition_compliance
 from dicompare.io import load_schema
-from dicompare.validation.helpers import ComplianceStatus
-from dicompare.validation import BaseValidationModel
-
-# -------------------- Dummy Model for Python Module Compliance --------------------
-class DummyValidationModel(BaseValidationModel):
-    def validate(self, data: pd.DataFrame):
-        if "fail" in data.columns and data["fail"].iloc[0]:
-            return (
-                False,
-                [{'field': 'fail', 'value': data['fail'].iloc[0], 'expected': False, 'message': 'should be False', 'rule_name': 'dummy_rule'}],
-                [],
-                []
-            )
-        return (
-            True,
-            [],
-            [],
-            [{'field': 'dummy', 'value': 'ok', 'expected': 'ok', 'message': 'passed', 'rule_name': 'dummy_rule'}]
-        )
+from dicompare.tests.test_helpers import ComplianceStatus
 
 # -------------------- Fixtures --------------------
 @pytest.fixture
@@ -87,10 +69,6 @@ def dummy_session_map_pass():
 @pytest.fixture
 def dummy_session_map_fail():
     return {"ref1": "acq1"}
-
-@pytest.fixture
-def dummy_ref_models():
-    return {"ref1": DummyValidationModel, "ref2": DummyValidationModel}
 
 # -------------------- Helper for legacy test format --------------------
 # This helper maintains the test structure but uses the new API internally

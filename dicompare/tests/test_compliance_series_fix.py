@@ -3,7 +3,7 @@
 import pytest
 import pandas as pd
 import dicompare
-from dicompare.validation.helpers import ComplianceStatus
+from dicompare.tests.test_helpers import ComplianceStatus
 from dicompare.tests.test_helpers import check_session_compliance
 
 

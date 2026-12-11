@@ -5,7 +5,7 @@ import pandas as pd
 import json
 import dicompare
 from dicompare import ValidationError
-from dicompare.validation.helpers import ComplianceStatus
+from dicompare.tests.test_helpers import ComplianceStatus
 from dicompare.tests.test_helpers import check_session_compliance
 
 
@@ -276,47 +276,3 @@ def test_unified_compliance_raise_errors():
     assert "Validation failed" in str(exc_info.value)
 
 
-def test_unified_compliance_pre_created_models():
-    """Test unified compliance with pre-created validation models."""
-    from dicompare import create_validation_model_from_rules
-    
-    # Create a model manually
-    rules = [
-        {
-            "id": "custom_check",
-            "name": "Custom Check",
-            "fields": ["CustomField"],
-            "implementation": """
-if value['CustomField'].iloc[0] != 42:
-    raise ValidationError('CustomField must be 42')
-"""
-        }
-    ]
-    
-    model = create_validation_model_from_rules("Custom", rules)
-    
-    schema = {
-        "acquisitions": {
-            "Custom": {
-                "fields": []  # No field checks, only rules
-            }
-        }
-    }
-    
-    session_df = pd.DataFrame({
-        'Acquisition': ['Custom'],
-        'CustomField': [42]  # Correct value
-    })
-    
-    # Pass pre-created model
-    results = check_session_compliance(
-        in_session=session_df,
-        schema_data=schema,
-        session_map={"Custom": "Custom"},
-        validation_models={"Custom": model}
-    )
-    
-    # Should pass the custom check
-    assert len(results) == 1
-    assert results[0]['status'] == 'ok'
-    assert results[0]['rule_name'] == 'Custom Check'

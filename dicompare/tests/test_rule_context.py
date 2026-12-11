@@ -1,14 +1,10 @@
-"""Tests for the v2 rule API (RuleContext / ctx) in validation/core.py."""
+"""Tests for the rule helper ctx (RuleContext in dicompare.rules_host)."""
 
 import pandas as pd
 import pytest
 
-from dicompare.validation.core import (
-    RuleContext,
-    ValidationError,
-    ValidationWarning,
-    create_validation_model_from_rules,
-)
+from dicompare.rules_host import RuleContext, ValidationError, ValidationWarning
+from dicompare.tests.test_helpers import create_validation_model_from_rules
 
 
 def _run(implementation, data, fields=None):

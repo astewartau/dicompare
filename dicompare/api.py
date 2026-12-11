@@ -29,9 +29,12 @@ FAILING = ("fail",)
 
 
 def _native():
-    from .io.dicom import _load_native
-
-    native = _load_native()
+    """The compiled core. Checking always uses it (DICOMPARE_NO_NATIVE only
+    switches reading and grouping to Python): there is no Python validator."""
+    try:
+        from . import _native as native
+    except ImportError:
+        native = None
     if native is None or not hasattr(native, "check_data"):
         raise ImportError(
             "Checking needs dicompare's compiled core (dicompare._native), which this "

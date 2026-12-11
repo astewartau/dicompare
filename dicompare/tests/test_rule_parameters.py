@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from dicompare import create_validation_model_from_rules, resolve_rule_params
+from dicompare.tests.test_helpers import create_validation_model_from_rules, resolve_rule_params
 from dicompare.interface.schema_tools import run_rule_test_case
 
 

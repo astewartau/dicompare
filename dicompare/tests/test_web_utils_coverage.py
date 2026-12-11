@@ -20,7 +20,6 @@ import pytest
 
 from dicompare.interface.web_utils import (
     analyze_dicom_files_for_ui,
-    validate_acquisition_direct,
     load_protocol_for_ui,
     load_gradient_file_for_ui,
     search_dicom_dictionary,
@@ -698,8 +697,17 @@ class TestBuildSchemaFromUiAcquisitions:
 
 
 # ---------------------------------------------------------------------------
-# validate_acquisition_direct
+# The web app's validateAcquisition for acquisitions without images (rows
+# from the acquisition table), as the WASM build runs it
 # ---------------------------------------------------------------------------
+
+def validate_acquisition_direct(acq, content, index):
+    from dicompare import _native, rules_host
+
+    out = json.loads(_native.validate_ui_rows(json.dumps(acq), content, index))
+    outcomes = rules_host.run_jobs(out["jobs"])
+    return json.loads(_native.finish_ui(json.dumps(out["results"]), json.dumps(outcomes)))
+
 
 class TestValidateAcquisitionDirect:
     def _schema_content(self, acq):
@@ -797,52 +805,6 @@ class TestValidateAcquisitionDirect:
         # Should not raise despite list-valued field.
         results = validate_acquisition_direct(acq, content, 0)
         assert isinstance(results, list)
-
-    def test_temp_schema_file_is_cleaned_up(self):
-        acq = _sample_ui_acquisition()
-        content = self._schema_content(acq)
-        before = set(os.listdir(tempfile.gettempdir()))
-        validate_acquisition_direct(acq, content, 0)
-        after = set(os.listdir(tempfile.gettempdir()))
-        leaked = [p for p in (after - before) if p.endswith(".json")]
-        assert not leaked
-
-    def test_status_and_type_branches_via_mock(self):
-        # Craft compliance results that exercise the na / warning / rule /
-        # series status and validation-type branches.
-        acq = _sample_ui_acquisition()
-        content = self._schema_content(acq)
-        fake_results = [
-            {"field": "F1", "status": "na", "message": "not applicable"},
-            {"field": "F2", "status": "warning", "message": "warn", "expected": 1, "value": [2]},
-            {"field": "F3", "status": "ok", "message": "ok"},
-            {"field": "F4", "status": "error", "message": "err"},
-            # Unknown status -> falls back to 'passed' boolean (False -> fail).
-            {"field": "F5", "message": "weird", "passed": False},
-            {"field": "F6", "message": "boolpass", "passed": True},
-            # Series-level result.
-            {"field": "F7", "status": "pass", "series": "Series 01", "message": "s"},
-            # Rule result.
-            {"field": "F8", "rule_name": "MyRule", "passed": True, "expected": "yes", "message": "r"},
-        ]
-        with mock.patch(
-            "dicompare.validation.check_acquisition_compliance",
-            return_value=fake_results,
-        ):
-            results = validate_acquisition_direct(acq, content, 0)
-        by_field = {r["fieldName"]: r for r in results}
-        assert by_field["F1"]["status"] == "na"
-        assert by_field["F2"]["status"] == "warning"
-        assert by_field["F2"]["actualValue"] == 2  # extracted from list
-        assert by_field["F3"]["status"] == "pass"
-        assert by_field["F4"]["status"] == "fail"
-        assert by_field["F5"]["status"] == "fail"
-        assert by_field["F6"]["status"] == "pass"
-        assert by_field["F7"]["validationType"] == "series"
-        assert by_field["F7"]["seriesName"] == "Series 01"
-        assert by_field["F8"]["validationType"] == "rule"
-        assert by_field["F8"]["rule_name"] == "MyRule"
-        assert by_field["F8"]["expectedValue"] == "yes"
 
 
 # ---------------------------------------------------------------------------
