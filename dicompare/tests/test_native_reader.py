@@ -151,7 +151,10 @@ def test_session_from_dir_equals_session_from_bytes(tmp_path):
     files = {f"{i:03d}_{name}.dcm": data for i, (name, data) in enumerate(CASES)}
     for k, v in files.items():
         (tmp_path / k).write_bytes(v)
-    blobs = {str(tmp_path / k): v for k, v in files.items()}
+    # In the order the folder walk lists them, so both sessions build their
+    # columns from the same first file.
+    walked = [os.path.join(r, f) for r, _, fs in os.walk(tmp_path) for f in fs]
+    blobs = {p: files[os.path.basename(p)] for p in walked}
     from_dir = dcm.load_dicom_session(session_dir=str(tmp_path))
     from_bytes = dcm.load_dicom_session(dicom_bytes=blobs)
     pd.testing.assert_frame_equal(from_dir, from_bytes, check_exact=True)

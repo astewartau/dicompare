@@ -373,7 +373,7 @@ class TestSearchDicomDictionary:
         # If per-tag lookups raise, the except branch supplies UN/1/keyword
         # (the pydicom path, used without the compiled core).
         with mock.patch(
-            "pydicom.datadict.dictionary_VR", side_effect=KeyError("boom")
+            "dicompare.dictionary.dictionary_VR", side_effect=KeyError("boom")
         ):
             results = search_dicom_dictionary("EchoTime", limit=5)
         assert any(r["vr"] == "UN" for r in results)
