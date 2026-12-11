@@ -1,8 +1,7 @@
 # dicompare/tags.py
 
 from typing import Dict, Any
-from pydicom.datadict import tag_for_keyword, dictionary_description, dictionary_VR, dictionary_VM
-from pydicom.multival import MultiValue
+from ..dictionary import native, tag_for_keyword, dictionary_description, dictionary_VR, dictionary_VM
 
 # Mapping of custom field names to standard DICOM keywords
 FIELD_TO_KEYWORD_MAP = {
@@ -85,6 +84,10 @@ def get_tag_info(field_or_tag: str) -> Dict[str, Any]:
         - type: Data type (string, number, list_string, list_number, etc.)
         - fieldType: Either "standard" (has DICOM tag) or "derived" (calculated/metadata)
     """
+    nat = native()
+    if nat is not None and isinstance(field_or_tag, str):
+        tag, name, typ, field_type = nat.tag_info(field_or_tag)
+        return {"tag": tag, "name": name, "type": typ, "fieldType": field_type}
     # Check if it's already a tag format
     if field_or_tag.startswith("(") and "," in field_or_tag:
         # It's already a tag
@@ -280,6 +283,8 @@ def determine_field_type_from_values(field_name: str, values: Any) -> str:
     else:
         values_to_check = [v for v in values if v is not None]
     
+    from pydicom.multival import MultiValue
+
     # Check if any values are lists/multi-valued
     has_multiple = False
     for v in values_to_check:

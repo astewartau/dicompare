@@ -26,6 +26,12 @@ def search_dicom_dictionary(query: str, limit: int = 20) -> List[Dict[str, Any]]
         List of matching field dictionaries with:
         - tag, name, keyword, vr, vm, description, suggested_data_type
     """
+    from ..dictionary import native
+
+    nat = native()
+    if nat is not None and isinstance(query, str):
+        return json.loads(nat.search_dictionary(query, float(limit)))
+
     from pydicom.datadict import DicomDictionary, dictionary_VR, dictionary_VM, dictionary_description
     from ..schema.tags import VR_TO_DATA_TYPE
 

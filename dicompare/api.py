@@ -109,6 +109,32 @@ class Session:
         return self._data
 
 
+def _build_schema_native(frame: pd.DataFrame, fields: Optional[List[str]]) -> Optional[Dict[str, Any]]:
+    """``make_json_serializable(build_schema(frame, fields))`` from dicompare's
+    compiled core (acquisitions are assigned as ``build_schema`` assigns them),
+    or None to run the pandas code (counted in ``grouping_fallbacks``)."""
+    from .config import DEFAULT_SETTINGS_FIELDS
+    from .session import assign_acquisition_and_run_numbers
+    from .session.acquisition import _count_fallback, grouping_native
+
+    nat = grouping_native()
+    if nat is None or not hasattr(nat, "build_schema") or frame.empty:
+        return None
+    reference = fields or [f for f in DEFAULT_SETTINGS_FIELDS if f in frame.columns]
+    df = assign_acquisition_and_run_numbers(frame.copy())
+    if df.columns.has_duplicates:
+        return None
+    available = [f for f in reference if f in df.columns]
+    columns = [(c, str(df[c].dtype), df[c].tolist()) for c in dict.fromkeys(available)]
+    status, text = nat.build_schema(len(df), columns, [str(a) for a in df["Acquisition"]], available)
+    if status == 0:
+        return json.loads(text)
+    if status == 1:
+        raise ValueError(text)
+    _count_fallback(f"schema: {text}")
+    return None
+
+
 def _walk(path: Path) -> Iterable[Path]:
     if path.is_dir():
         for root, _, files in os.walk(path):
@@ -225,13 +251,15 @@ class Schema:
                      fields: Optional[List[str]] = None, description: str = "") -> "Schema":
         """A schema describing a reference session: per acquisition, the
         fields every image shares, and series for fields that vary."""
-        from .schema import build_schema
-
-        data = build_schema(session.frame, fields)
-        data = {**data, "name": name, "description": description or data.get("description", ""),
-                "version": str(data.get("version") or "1.0")}
         from .io import make_json_serializable
 
+        data = _build_schema_native(session.frame, fields)
+        if data is None:
+            from .schema import build_schema
+
+            data = make_json_serializable(build_schema(session.frame, fields))
+        data = {**data, "name": name, "description": description or data.get("description", ""),
+                "version": str(data.get("version") or "1.0")}
         return cls(make_json_serializable(data))
 
     def to_dict(self) -> Dict[str, Any]:

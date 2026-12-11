@@ -275,7 +275,7 @@ def parser() -> argparse.ArgumentParser:
 
     li = sub.add_parser("lint", help="Check a schema: metaschema, best practice, rule test cases")
     li.add_argument("schema", help="schema file or library name")
-    li.add_argument("--format", "-f", choices=["text", "json"], default="text")
+    li.add_argument("--format", "-f", choices=["text", "json", "markdown"], default="text")
     li.set_defaults(func=lint_command)
 
     lb = sub.add_parser("library", help="List the schema library")
