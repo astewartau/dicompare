@@ -342,6 +342,10 @@ def test_from_session_matches_pandas(session, fields):
     from dicompare.api import _build_schema_native
 
     native = _build_schema_native(session.frame, fields)
+    if native is None:
+        # pandas 3 string columns (dtype "str"): the core declines and pandas builds the schema
+        assert any(str(session.frame[c].dtype) == "str" for c in fields or [] if c in session.frame)
+        return
     assert native == _from_session_python(session, fields)
 
 
