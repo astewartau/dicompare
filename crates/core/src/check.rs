@@ -177,11 +177,11 @@ pub fn find_column(field: &str, columns: &[String]) -> Option<String> {
         return Some(field.to_string());
     }
     let no_space = field.replace(' ', "");
-    if columns.iter().any(|c| *c == no_space) {
+    if columns.contains(&no_space) {
         return Some(no_space);
     }
     let no_us = field.replace('_', "");
-    if columns.iter().any(|c| *c == no_us) {
+    if columns.contains(&no_us) {
         return Some(no_us);
     }
     let lower = py::lower(field);
