@@ -8,7 +8,8 @@ by this script; dicompare checks at import that the file matches.
 
     python scripts/gen_field_info.py crates/core/data
 
-It also writes ``field_types.txt`` (registry value types for rule helpers).
+It also writes ``field_types.txt`` (registry value types for rule helpers) and
+``field_registry.json`` (the field registry, for schema lint).
 """
 import os
 import sys
@@ -31,3 +32,13 @@ with open(os.path.join(out, "field_types.txt"), "w") as f:
     for k, fd in FIELD_REGISTRY.items():
         if fd.value_type in ("number", "list_number", "list_string"):
             f.write(f"{k}\t{fd.value_type}\n")
+
+# The registry itself (keyword -> type, tag, VR, unit, vocabulary, continuous,
+# suggested tolerance), for schema lint in the Rust core.
+import json  # noqa: E402
+
+from dicompare.fields import registry_to_json  # noqa: E402
+
+with open(os.path.join(out, "field_registry.json"), "w") as f:
+    json.dump(registry_to_json(), f, indent=1)
+    f.write("\n")

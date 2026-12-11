@@ -258,14 +258,17 @@ fn data_type(field: &str, values: &[&J]) -> String {
     }
 }
 
-struct SchemaField {
-    field: &'static str,
-    value: J,
+/// One field of a built schema: its name and the value (`build_schema`).
+pub struct SchemaField {
+    pub field: String,
+    pub value: J,
 }
 
-struct SchemaAcq {
-    fields: Vec<SchemaField>,
-    series: Vec<(String, Vec<SchemaField>)>,
+/// One acquisition of a built schema: fields every image shares, and one
+/// series per combination of the fields that vary.
+pub struct SchemaAcq {
+    pub fields: Vec<SchemaField>,
+    pub series: Vec<(String, Vec<SchemaField>)>,
 }
 
 fn info(field: &str) -> Res<&'static FieldInfo> {
@@ -309,47 +312,64 @@ pub fn analyze_rows(rows: &[Row], order: Option<Vec<usize>>, timestamp: &str) ->
     Ok(out)
 }
 
-fn build_schema(t: &Table, a: &Assigned, reference: &[&'static str]) -> Res<IndexMap<String, SchemaAcq>> {
-    let reference: Vec<&'static str> = if reference.is_empty() {
+/// `build_schema(df, reference)` on a table whose acquisitions are already
+/// assigned (`acquisition`, one label per row): per acquisition (sorted by
+/// name), the reference fields with one value, and a series for each
+/// combination of the fields that vary. With `ui_info`, every field must
+/// have web field information (the acquisition table needs it).
+pub fn build_schema(
+    t: &Table,
+    acquisition: &[String],
+    reference: &[&str],
+    ui_info: bool,
+) -> Res<IndexMap<String, SchemaAcq>> {
+    let info = |f: &str| if ui_info { info(f).map(|_| ()) } else { Ok(()) };
+    let reference: Vec<&str> = if reference.is_empty() {
         DEFAULT_SETTINGS_FIELDS.iter().copied().filter(|f| t.has(f)).collect()
     } else {
         reference.to_vec()
     };
-    let available: Vec<&'static str> = reference.iter().copied().filter(|f| t.has(f)).collect();
+    let available: Vec<&str> = reference.iter().copied().filter(|f| t.has(f)).collect();
     let mut by_acq: std::collections::BTreeMap<&str, Vec<usize>> = Default::default();
-    for r in 0..t.n {
-        by_acq.entry(a.acquisition[r].as_str()).or_default().push(r);
+    for (r, a) in acquisition.iter().enumerate().take(t.n) {
+        by_acq.entry(a.as_str()).or_default().push(r);
     }
     let mut schema: IndexMap<String, SchemaAcq> = IndexMap::new();
     for (name, rows) in &by_acq {
         let mut entry = SchemaAcq { fields: Vec::new(), series: Vec::new() };
-        let mut varying: Vec<&'static str> = Vec::new();
+        let mut varying: Vec<&str> = Vec::new();
         for &f in &available {
             let c = t.col(f).unwrap();
             let u = c.unique_rows(rows);
             if u.len() == 1 {
                 info(f)?;
-                entry.fields.push(SchemaField { field: f, value: to_j(&c.cells[u[0]]) });
+                entry.fields.push(SchemaField { field: f.to_string(), value: to_j(&c.cells[u[0]]) });
             } else if u.len() > 1 {
                 varying.push(f);
             }
         }
         if !varying.is_empty() {
-            if varying.iter().collect::<std::collections::HashSet<_>>().len() != varying.len() {
-                return fallback("repeated reference field");
+            // A field listed twice groups as once (the same rows, in the same order); it is
+            // written twice, as pandas does.
+            let mut distinct: Vec<&str> = Vec::new();
+            for f in &varying {
+                if !distinct.contains(f) {
+                    distinct.push(f);
+                }
             }
-            let g = groupby(t, &varying, rows)?;
+            let g = groupby(t, &distinct, rows)?;
             for (i, key) in g.keys.iter().enumerate() {
                 let mut fields = Vec::new();
-                for (j, f) in varying.iter().enumerate() {
+                for f in varying.iter() {
                     info(f)?;
+                    let j = distinct.iter().position(|d| d == f).unwrap();
                     let mut v = key[j].clone();
                     if let V::List(l) = &v {
                         if l.len() == 1 && matches!(l[0], V::List(_)) {
                             v = l[0].clone();
                         }
                     }
-                    fields.push(SchemaField { field: f, value: to_j(&v) });
+                    fields.push(SchemaField { field: f.to_string(), value: to_j(&v) });
                 }
                 entry.series.push((format!("Series {:02}", i + 1), fields));
             }
@@ -371,23 +391,23 @@ fn is_alnum(c: char) -> bool {
 }
 
 fn ui_acquisitions(t: &Table, a: &Assigned, available: &[&'static str], timestamp: &str) -> Res<J> {
-    let schema = build_schema(t, a, available)?;
+    let schema = build_schema(t, &a.acquisition, available, true)?;
     let mut out: Vec<J> = Vec::new();
     let mut ids: Vec<String> = Vec::new();
     for (key, entry) in &schema {
         let rows: Vec<usize> = (0..t.n).filter(|&r| a.acquisition[r] == *key).collect();
         let mut acq_fields = Vec::new();
         for f in &entry.fields {
-            let fi = info(f.field)?;
+            let fi = info(&f.field)?;
             let vals: Vec<&J> = if matches!(f.value, J::Null) { vec![] } else { vec![&f.value] };
             acq_fields.push(J::Obj(vec![
                 ("tag", tag_j(fi)),
-                ("name", J::Str(f.field.into())),
-                ("keyword", J::Str(f.field.into())),
+                ("name", J::Str(f.field.clone())),
+                ("keyword", J::Str(f.field.clone())),
                 ("value", f.value.clone()),
                 ("vr", J::Str(fi.vr.into())),
                 ("level", J::Str("acquisition".into())),
-                ("dataType", J::Str(data_type(f.field, &vals))),
+                ("dataType", J::Str(data_type(&f.field, &vals))),
                 ("fieldType", J::Str(fi.field_type.into())),
                 ("consistency", J::Str("constant".into())),
                 ("validationRule", J::Obj(vec![("type", J::Str("exact".into()))])),
@@ -399,7 +419,7 @@ fn ui_acquisitions(t: &Table, a: &Assigned, available: &[&'static str], timestam
             let mut per_field: IndexMap<&str, Vec<J>> = IndexMap::new();
             for (_, fields) in &entry.series {
                 for f in fields {
-                    per_field.entry(f.field).or_default().push(f.value.clone());
+                    per_field.entry(f.field.as_str()).or_default().push(f.value.clone());
                 }
             }
             for (name, values) in &per_field {
@@ -422,9 +442,9 @@ fn ui_acquisitions(t: &Table, a: &Assigned, available: &[&'static str], timestam
                 let arr = fields
                     .iter()
                     .map(|f| {
-                        let fi = info(f.field)?;
+                        let fi = info(&f.field)?;
                         Ok(J::Obj(vec![
-                            ("name", J::Str(f.field.into())),
+                            ("name", J::Str(f.field.clone())),
                             ("tag", tag_j(fi)),
                             ("value", f.value.clone()),
                             ("fieldType", J::Str(fi.field_type.into())),

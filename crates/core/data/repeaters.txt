@@ -1,89 +1,89 @@
 # pydicom 2.4.5 RepeatersDictionary
-002031xx	CS	SourceImageIDs
-002804x0	US	RowsForNthOrderCoefficients
-002804x1	US	ColumnsForNthOrderCoefficients
-002804x2	LO	CoefficientCoding
-002804x3	AT	CoefficientCodingPointers
-002808x0	CS	CodeLabel
-002808x2	US	NumberOfTables
-002808x3	AT	CodeTableLocation
-002808x4	US	BitsForCodeWord
-002808x8	AT	ImageDataLocation
-1000xxx0	US	EscapeTriplet
-1000xxx1	US	RunLengthTriplet
-1000xxx2	US	HuffmanTableSize
-1000xxx3	US	HuffmanTableTriplet
-1000xxx4	US	ShiftTableSize
-1000xxx5	US	ShiftTableTriplet
-1010xxxx	US	ZonalMap
-50xx0005	US	CurveDimensions
-50xx0010	US	NumberOfPoints
-50xx0020	CS	TypeOfData
-50xx0022	LO	CurveDescription
-50xx0030	SH	AxisUnits
-50xx0040	SH	AxisLabels
-50xx0103	US	DataValueRepresentation
-50xx0104	US	MinimumCoordinateValue
-50xx0105	US	MaximumCoordinateValue
-50xx0106	SH	CurveRange
-50xx0110	US	CurveDataDescriptor
-50xx0112	US	CoordinateStartValue
-50xx0114	US	CoordinateStepValue
-50xx1001	CS	CurveActivationLayer
-50xx2000	US	AudioType
-50xx2002	US	AudioSampleFormat
-50xx2004	US	NumberOfChannels
-50xx2006	UL	NumberOfSamples
-50xx2008	UL	SampleRate
-50xx200A	UL	TotalTime
-50xx200C	OB or OW	AudioSampleData
-50xx200E	LT	AudioComments
-50xx2500	LO	CurveLabel
-50xx2600	SQ	CurveReferencedOverlaySequence
-50xx2610	US	CurveReferencedOverlayGroup
-50xx3000	OB or OW	CurveData
-60xx0010	US	OverlayRows
-60xx0011	US	OverlayColumns
-60xx0012	US	OverlayPlanes
-60xx0015	IS	NumberOfFramesInOverlay
-60xx0022	LO	OverlayDescription
-60xx0040	CS	OverlayType
-60xx0045	LO	OverlaySubtype
-60xx0050	SS	OverlayOrigin
-60xx0051	US	ImageFrameOrigin
-60xx0052	US	OverlayPlaneOrigin
-60xx0060	CS	OverlayCompressionCode
-60xx0061	SH	OverlayCompressionOriginator
-60xx0062	SH	OverlayCompressionLabel
-60xx0063	CS	OverlayCompressionDescription
-60xx0066	AT	OverlayCompressionStepPointers
-60xx0068	US	OverlayRepeatInterval
-60xx0069	US	OverlayBitsGrouped
-60xx0100	US	OverlayBitsAllocated
-60xx0102	US	OverlayBitPosition
-60xx0110	CS	OverlayFormat
-60xx0200	US	OverlayLocation
-60xx0800	CS	OverlayCodeLabel
-60xx0802	US	OverlayNumberOfTables
-60xx0803	AT	OverlayCodeTableLocation
-60xx0804	US	OverlayBitsForCodeWord
-60xx1001	CS	OverlayActivationLayer
-60xx1100	US	OverlayDescriptorGray
-60xx1101	US	OverlayDescriptorRed
-60xx1102	US	OverlayDescriptorGreen
-60xx1103	US	OverlayDescriptorBlue
-60xx1200	US	OverlaysGray
-60xx1201	US	OverlaysRed
-60xx1202	US	OverlaysGreen
-60xx1203	US	OverlaysBlue
-60xx1301	IS	ROIArea
-60xx1302	DS	ROIMean
-60xx1303	DS	ROIStandardDeviation
-60xx1500	LO	OverlayLabel
-60xx3000	OB or OW	OverlayData
-60xx4000	LT	OverlayComments
-7Fxx0010	OB or OW	VariablePixelData
-7Fxx0011	US	VariableNextDataGroup
-7Fxx0020	OW	VariableCoefficientsSDVN
-7Fxx0030	OW	VariableCoefficientsSDHN
-7Fxx0040	OW	VariableCoefficientsSDDN
+002031xx	CS	SourceImageIDs	1-n	Retired	Source Image IDs
+002804x0	US	RowsForNthOrderCoefficients	1	Retired	Rows For Nth Order Coefficients
+002804x1	US	ColumnsForNthOrderCoefficients	1	Retired	Columns For Nth Order Coefficients
+002804x2	LO	CoefficientCoding	1-n	Retired	Coefficient Coding
+002804x3	AT	CoefficientCodingPointers	1-n	Retired	Coefficient Coding Pointers
+002808x0	CS	CodeLabel	1-n	Retired	Code Label
+002808x2	US	NumberOfTables	1	Retired	Number of Tables
+002808x3	AT	CodeTableLocation	1-n	Retired	Code Table Location
+002808x4	US	BitsForCodeWord	1	Retired	Bits For Code Word
+002808x8	AT	ImageDataLocation	1-n	Retired	Image Data Location
+1000xxx0	US	EscapeTriplet	3	Retired	Escape Triplet
+1000xxx1	US	RunLengthTriplet	3	Retired	Run Length Triplet
+1000xxx2	US	HuffmanTableSize	1	Retired	Huffman Table Size
+1000xxx3	US	HuffmanTableTriplet	3	Retired	Huffman Table Triplet
+1000xxx4	US	ShiftTableSize	1	Retired	Shift Table Size
+1000xxx5	US	ShiftTableTriplet	3	Retired	Shift Table Triplet
+1010xxxx	US	ZonalMap	1-n	Retired	Zonal Map
+50xx0005	US	CurveDimensions	1	Retired	Curve Dimensions
+50xx0010	US	NumberOfPoints	1	Retired	Number of Points
+50xx0020	CS	TypeOfData	1	Retired	Type of Data
+50xx0022	LO	CurveDescription	1	Retired	Curve Description
+50xx0030	SH	AxisUnits	1-n	Retired	Axis Units
+50xx0040	SH	AxisLabels	1-n	Retired	Axis Labels
+50xx0103	US	DataValueRepresentation	1	Retired	Data Value Representation
+50xx0104	US	MinimumCoordinateValue	1-n	Retired	Minimum Coordinate Value
+50xx0105	US	MaximumCoordinateValue	1-n	Retired	Maximum Coordinate Value
+50xx0106	SH	CurveRange	1-n	Retired	Curve Range
+50xx0110	US	CurveDataDescriptor	1-n	Retired	Curve Data Descriptor
+50xx0112	US	CoordinateStartValue	1-n	Retired	Coordinate Start Value
+50xx0114	US	CoordinateStepValue	1-n	Retired	Coordinate Step Value
+50xx1001	CS	CurveActivationLayer	1	Retired	Curve Activation Layer
+50xx2000	US	AudioType	1	Retired	Audio Type
+50xx2002	US	AudioSampleFormat	1	Retired	Audio Sample Format
+50xx2004	US	NumberOfChannels	1	Retired	Number of Channels
+50xx2006	UL	NumberOfSamples	1	Retired	Number of Samples
+50xx2008	UL	SampleRate	1	Retired	Sample Rate
+50xx200A	UL	TotalTime	1	Retired	Total Time
+50xx200C	OB or OW	AudioSampleData	1	Retired	Audio Sample Data
+50xx200E	LT	AudioComments	1	Retired	Audio Comments
+50xx2500	LO	CurveLabel	1	Retired	Curve Label
+50xx2600	SQ	CurveReferencedOverlaySequence	1	Retired	Curve Referenced Overlay Sequence
+50xx2610	US	CurveReferencedOverlayGroup	1	Retired	Curve Referenced Overlay Group
+50xx3000	OB or OW	CurveData	1	Retired	Curve Data
+60xx0010	US	OverlayRows	1		Overlay Rows
+60xx0011	US	OverlayColumns	1		Overlay Columns
+60xx0012	US	OverlayPlanes	1	Retired	Overlay Planes
+60xx0015	IS	NumberOfFramesInOverlay	1		Number of Frames in Overlay
+60xx0022	LO	OverlayDescription	1		Overlay Description
+60xx0040	CS	OverlayType	1		Overlay Type
+60xx0045	LO	OverlaySubtype	1		Overlay Subtype
+60xx0050	SS	OverlayOrigin	2		Overlay Origin
+60xx0051	US	ImageFrameOrigin	1		Image Frame Origin
+60xx0052	US	OverlayPlaneOrigin	1	Retired	Overlay Plane Origin
+60xx0060	CS	OverlayCompressionCode	1	Retired	Overlay Compression Code
+60xx0061	SH	OverlayCompressionOriginator	1	Retired	Overlay Compression Originator
+60xx0062	SH	OverlayCompressionLabel	1	Retired	Overlay Compression Label
+60xx0063	CS	OverlayCompressionDescription	1	Retired	Overlay Compression Description
+60xx0066	AT	OverlayCompressionStepPointers	1-n	Retired	Overlay Compression Step Pointers
+60xx0068	US	OverlayRepeatInterval	1	Retired	Overlay Repeat Interval
+60xx0069	US	OverlayBitsGrouped	1	Retired	Overlay Bits Grouped
+60xx0100	US	OverlayBitsAllocated	1		Overlay Bits Allocated
+60xx0102	US	OverlayBitPosition	1		Overlay Bit Position
+60xx0110	CS	OverlayFormat	1	Retired	Overlay Format
+60xx0200	US	OverlayLocation	1	Retired	Overlay Location
+60xx0800	CS	OverlayCodeLabel	1-n	Retired	Overlay Code Label
+60xx0802	US	OverlayNumberOfTables	1	Retired	Overlay Number of Tables
+60xx0803	AT	OverlayCodeTableLocation	1-n	Retired	Overlay Code Table Location
+60xx0804	US	OverlayBitsForCodeWord	1	Retired	Overlay Bits For Code Word
+60xx1001	CS	OverlayActivationLayer	1		Overlay Activation Layer
+60xx1100	US	OverlayDescriptorGray	1	Retired	Overlay Descriptor - Gray
+60xx1101	US	OverlayDescriptorRed	1	Retired	Overlay Descriptor - Red
+60xx1102	US	OverlayDescriptorGreen	1	Retired	Overlay Descriptor - Green
+60xx1103	US	OverlayDescriptorBlue	1	Retired	Overlay Descriptor - Blue
+60xx1200	US	OverlaysGray	1-n	Retired	Overlays - Gray
+60xx1201	US	OverlaysRed	1-n	Retired	Overlays - Red
+60xx1202	US	OverlaysGreen	1-n	Retired	Overlays - Green
+60xx1203	US	OverlaysBlue	1-n	Retired	Overlays - Blue
+60xx1301	IS	ROIArea	1		ROI Area
+60xx1302	DS	ROIMean	1		ROI Mean
+60xx1303	DS	ROIStandardDeviation	1		ROI Standard Deviation
+60xx1500	LO	OverlayLabel	1		Overlay Label
+60xx3000	OB or OW	OverlayData	1		Overlay Data
+60xx4000	LT	OverlayComments	1	Retired	Overlay Comments
+7Fxx0010	OB or OW	VariablePixelData	1	Retired	Variable Pixel Data
+7Fxx0011	US	VariableNextDataGroup	1	Retired	Variable Next Data Group
+7Fxx0020	OW	VariableCoefficientsSDVN	1	Retired	Variable Coefficients SDVN
+7Fxx0030	OW	VariableCoefficientsSDHN	1	Retired	Variable Coefficients SDHN
+7Fxx0040	OW	VariableCoefficientsSDDN	1	Retired	Variable Coefficients SDDN

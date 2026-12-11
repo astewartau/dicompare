@@ -6,8 +6,12 @@ This module provides functionality to:
 2. Encode special fields (e.g., MultibandFactor in ImageComments)
 """
 
-from typing import Dict, List, Any, Tuple
-import pydicom
+from typing import TYPE_CHECKING, Dict, List, Any, Tuple
+
+from ..dictionary import keyword_for_tag
+
+if TYPE_CHECKING:  # pragma: no cover
+    import pydicom
 
 
 # Fields we can handle through special encoding (not standard DICOM tags)
@@ -63,9 +67,9 @@ def categorize_field(
             element = int(parts[1].strip(), 16)
             tag = (group, element)
 
-            # Try to get keyword from pydicom
+            # Look the tag up in pydicom's dictionary
             try:
-                keyword = pydicom.datadict.keyword_for_tag(tag)
+                keyword_for_tag(tag)
                 return ('standard', 'Standard DICOM field')
             except KeyError:
                 # Private tag but still has a tag number
@@ -175,7 +179,7 @@ def encode_multiband_in_image_comments(
 
 
 def apply_special_field_encoding(
-    ds: pydicom.Dataset,
+    ds: "pydicom.Dataset",
     field_values: Dict[str, Any]
 ) -> None:
     """

@@ -182,11 +182,44 @@ def _lint_rule(rule: Dict[str, Any], location: str, findings: List[LintFinding])
                 f" ({outcome.get('message') or 'no message'})"))
 
 
+def _lint_native(schema: Dict[str, Any], findings: List[LintFinding]) -> bool:
+    """The checks that need no Python (descriptions, field values against the
+    registry, duplicate ids) in dicompare's compiled core; each rule's own
+    checks (its code and test cases) run here, where the core says. False
+    when the core is not there or leaves this schema to the code below."""
+    from ..dictionary import native
+
+    nat = native()
+    if nat is None or not hasattr(nat, "lint_plan"):
+        return False
+    acqs = schema.get("acquisitions") if isinstance(schema, dict) else None
+    if isinstance(acqs, dict) and not all(isinstance(k, str) for k in acqs):
+        return False
+    try:
+        text = json.dumps(schema, allow_nan=False)
+    except (TypeError, ValueError):
+        return False
+    plan = nat.lint_plan(text)
+    if plan is None:
+        return False
+    for item in json.loads(plan):
+        if "rule" in item:
+            acq_name, index = item["rule"]
+            rule = (schema["acquisitions"][acq_name].get("rules") or [])[index]
+            _lint_rule(rule, item["location"], findings)
+        else:
+            findings.append(LintFinding(**item))
+    return True
+
+
 def lint_schema(schema: Dict[str, Any]) -> List[LintFinding]:
     """Lint a schema dict. Returns findings (possibly empty)."""
     findings: List[LintFinding] = []
 
     _lint_metaschema(schema, findings)
+
+    if _lint_native(schema, findings):
+        return findings
 
     for acq_name, acq in (schema.get("acquisitions") or {}).items():
         if not isinstance(acq, dict):

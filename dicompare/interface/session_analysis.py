@@ -18,7 +18,11 @@ logger = logging.getLogger(__name__)
 def _get_vr_for_field(field_name: str) -> str:
     """The VR the web UI shows for a field: pydicom's for its tag, else LO."""
     from ..schema import get_tag_info
-    from pydicom.datadict import dictionary_VR
+    from ..dictionary import dictionary_VR, native
+
+    nat = native()
+    if nat is not None and isinstance(field_name, str):
+        return nat.vr_for_field(field_name)
     try:
         tag_info = get_tag_info(field_name)
         if tag_info["tag"]:

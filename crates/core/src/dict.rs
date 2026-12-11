@@ -8,9 +8,32 @@ static PUBLIC_TXT: &str = include_str!("../data/public.txt");
 static REPEATERS_TXT: &str = include_str!("../data/repeaters.txt");
 static PRIVATE_TXT: &str = include_str!("../data/private.txt");
 
+/// One dictionary entry as pydicom holds it: (VR, VM, name, retired, keyword).
+#[derive(Debug, Clone, Copy)]
+pub struct Entry {
+    pub vr: &'static str,
+    pub vm: &'static str,
+    pub name: &'static str,
+    pub retired: &'static str,
+    pub keyword: &'static str,
+}
+
+fn parse_entry(mut it: std::str::Split<'static, char>) -> Entry {
+    let vr = it.next().unwrap();
+    let keyword = it.next().unwrap_or("");
+    let vm = it.next().unwrap_or("");
+    let retired = it.next().unwrap_or("");
+    let name = it.next().unwrap_or("");
+    Entry { vr, vm, name, retired, keyword }
+}
+
 struct Tables {
     public: HashMap<u32, (&'static str, &'static str)>,
+    /// The public dictionary in pydicom's order (by tag).
+    public_list: Vec<(u32, Entry)>,
+    public_full: HashMap<u32, Entry>,
     repeaters: Vec<(u32, u32, &'static str, &'static str)>,
+    repeaters_full: Vec<Entry>,
     private: HashMap<&'static str, HashMap<&'static str, &'static str>>,
 }
 
@@ -18,23 +41,27 @@ fn tables() -> &'static Tables {
     static T: OnceLock<Tables> = OnceLock::new();
     T.get_or_init(|| {
         let mut public = HashMap::with_capacity(5100);
+        let mut public_list = Vec::with_capacity(5100);
+        let mut public_full = HashMap::with_capacity(5100);
         for line in PUBLIC_TXT.lines().filter(|l| !l.starts_with('#')) {
             let mut it = line.split('\t');
             let tag = u32::from_str_radix(it.next().unwrap(), 16).unwrap();
-            let vr = it.next().unwrap();
-            let kw = it.next().unwrap_or("");
-            public.insert(tag, (vr, kw));
+            let e = parse_entry(it);
+            public.insert(tag, (e.vr, e.keyword));
+            public_list.push((tag, e));
+            public_full.insert(tag, e);
         }
         let mut repeaters = Vec::new();
+        let mut repeaters_full = Vec::new();
         for line in REPEATERS_TXT.lines().filter(|l| !l.starts_with('#')) {
             let mut it = line.split('\t');
             let mask = it.next().unwrap();
-            let vr = it.next().unwrap();
-            let kw = it.next().unwrap_or("");
+            let e = parse_entry(it);
             let m1 = u32::from_str_radix(&mask.replace('x', "0"), 16).unwrap();
             let m2s: String = mask.chars().map(|c| if c == 'x' { '0' } else { 'F' }).collect();
             let m2 = u32::from_str_radix(&m2s, 16).unwrap();
-            repeaters.push((m1, m2, vr, kw));
+            repeaters.push((m1, m2, e.vr, e.keyword));
+            repeaters_full.push(e);
         }
         let mut private: HashMap<&'static str, HashMap<&'static str, &'static str>> = HashMap::new();
         let mut current: Option<&'static str> = None;
@@ -47,7 +74,7 @@ fn tables() -> &'static Tables {
                 private.get_mut(c).unwrap().insert(k, vr);
             }
         }
-        Tables { public, repeaters, private }
+        Tables { public, public_list, public_full, repeaters, repeaters_full, private }
     })
 }
 
@@ -106,10 +133,57 @@ pub fn private_vr(tag: u32, creator: &str) -> Option<&'static str> {
     keys.iter().find_map(|k| d.get(k.as_str()).copied())
 }
 
-/// The tag for a public keyword (only used for a few fixed keywords).
+/// `tag_for_keyword(keyword)`: pydicom's keyword table, built from the
+/// public dictionary in its order (a keyword used twice, as the empty one is,
+/// maps to its last tag).
 pub fn tag_for_keyword(kw: &str) -> Option<u32> {
     static K: OnceLock<HashMap<&'static str, u32>> = OnceLock::new();
-    K.get_or_init(|| tables().public.iter().map(|(t, (_, k))| (*k, *t)).collect())
+    K.get_or_init(|| tables().public_list.iter().map(|(t, e)| (e.keyword, *t)).collect())
         .get(kw)
         .copied()
+}
+
+/// `get_entry(tag)`: the full entry from the public dictionary, else (for
+/// non-private tags) the first matching repeating-group entry.
+pub fn get_entry(tag: u32) -> Option<Entry> {
+    let t = tables();
+    if let Some(e) = t.public_full.get(&tag) {
+        return Some(*e);
+    }
+    if !is_private(tag) {
+        for (i, (m1, m2, _, _)) in t.repeaters.iter().enumerate() {
+            if (tag ^ m1) & m2 == 0 {
+                return Some(t.repeaters_full[i]);
+            }
+        }
+    }
+    None
+}
+
+/// The public dictionary in pydicom's iteration order.
+pub fn public_entries() -> &'static [(u32, Entry)] {
+    &tables().public_list
+}
+
+/// Why pydicom's `Tag((group, element))` refuses a pair.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TagError {
+    /// OverflowError: a part above 0xFFFF.
+    Overflow(String),
+    /// ValueError: a negative part.
+    Negative(String),
+}
+
+/// `Tag((group, element))` as pydicom 2.4 builds it from two ints.
+pub fn tag_from_pair(group: i128, element: i128) -> Result<u32, TagError> {
+    if group > 0xFFFF || element > 0xFFFF {
+        return Err(TagError::Overflow(format!(
+            "Unable to create an element tag from '({group}, {element})': the group and element values are limited to a maximum of 2-bytes each"
+        )));
+    }
+    let long = (group << 16) | element;
+    if long < 0 {
+        return Err(TagError::Negative(format!("Unable to create an element tag from '{long}': tags must be positive")));
+    }
+    Ok(long as u32)
 }

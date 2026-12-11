@@ -42,7 +42,7 @@ def load_protocol_for_ui(
         load_printprot_file_schema_format
     )
     from ..schema import get_tag_info
-    from pydicom.datadict import dictionary_VR
+    from ..dictionary import dictionary_VR
     import tempfile
     import os
     import time
@@ -279,6 +279,18 @@ def load_gradient_file_for_ui(
                       fieldType, validationRule}, ... ]}
         where every field is a derived diffusion descriptor.
     """
+    native = _gradients_native()
+    if native is not None and (b_max is None or isinstance(b_max, (int, float))):
+        try:
+            text = json.dumps(files)
+        except (TypeError, ValueError):
+            text = None
+        if text is not None:
+            try:
+                return json.loads(native.load_gradient_file(text, None if b_max is None else float(b_max)))
+            except ValueError:
+                pass  # the Python code below raises the same error, as Python reports it
+
     from ..io import descriptors_from_dvs, descriptors_from_bvec_bval
 
     if 'dvs' in files:
@@ -314,6 +326,14 @@ def load_gradient_file_for_ui(
         })
 
     return make_json_serializable({"fields": fields})
+
+
+def _gradients_native():
+    """dicompare._native when it reads gradient files, else None."""
+    from ..dictionary import native
+
+    nat = native()
+    return nat if nat is not None and hasattr(nat, "attach_gradient_files") else None
 
 
 # ============================================================================
@@ -391,6 +411,23 @@ def attach_gradient_files_to_acquisitions(
         - for a .dvs, the max b-value is taken from the target's
           ``DiffusionBValue``; bvec/bval carry absolute b-values already.
     """
+    native = _gradients_native()
+    if native is not None:
+        try:
+            text = (json.dumps(acquisitions, allow_nan=False), json.dumps(files, allow_nan=False))
+        except (TypeError, ValueError):
+            text = None
+        if text is not None:
+            try:
+                result = json.loads(native.attach_gradient_files(*text))
+            except ValueError:
+                result = None  # an input the Python code below handles (or reports) itself
+            if result is not None:
+                # Bound acquisitions are updated in place, as the Python code does.
+                for orig, new in zip(acquisitions, result["acquisitions"]):
+                    if isinstance(orig, dict) and orig.get("acquisitionFields") != new.get("acquisitionFields"):
+                        orig["acquisitionFields"] = new["acquisitionFields"]
+                return result
     # Group by basename so a .bvec and its .bval pair up; a .dvs stands alone.
     groups: Dict[str, Dict[str, str]] = {}
     for f in files:
