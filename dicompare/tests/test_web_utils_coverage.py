@@ -705,7 +705,7 @@ def validate_acquisition_direct(acq, content, index):
     from dicompare import _native, rules_host
 
     out = json.loads(_native.validate_ui_rows(json.dumps(acq), content, index))
-    outcomes = rules_host.run_jobs(out["jobs"])
+    outcomes = rules_host.run_jobs(json.loads(out["jobs"]))
     return json.loads(_native.finish_ui(json.dumps(out["results"]), json.dumps(outcomes)))
 
 

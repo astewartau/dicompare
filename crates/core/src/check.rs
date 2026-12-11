@@ -1539,13 +1539,15 @@ pub fn ui_constants(acq: &Value) -> Vec<(String, V)> {
         .collect()
 }
 
-/// Validates one web-app acquisition: `{"results": [...], "jobs": [...]}`.
+/// Validates one web-app acquisition: `{"results": [...], "jobs": "..."}`.
 /// Rule rows are "pending" until [`finish_ui`] fills them in from the rule
-/// outcomes.
+/// outcomes. The jobs are JSON text inside the JSON, so a JavaScript host
+/// passes them on to Python untouched (parsing them in JavaScript would turn
+/// 2.0 into 2, which Python rules can tell apart).
 pub fn validate_view(view: &View, schema: &Value, index: Option<usize>) -> Result<Value, String> {
     let sa = schema_acquisition(schema, index)?;
     let (recs, jobs) = check_acquisition(view, schema, sa, true);
-    Ok(json!({"results": ui_results(&recs), "jobs": jobs_json(&jobs)}))
+    Ok(json!({"results": ui_results(&recs), "jobs": jobs_json(&jobs).to_string()}))
 }
 
 /// Fills rule outcomes into web-app result rows.
