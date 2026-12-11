@@ -11,7 +11,6 @@ This module contains functions for loading and processing various data formats:
 
 # DICOM I/O functions
 from .dicom import (
-    get_dicom_values,
     load_dicom,
     load_dicom_session,
     async_load_dicom_session,
@@ -85,7 +84,6 @@ from .gradients import (
 
 __all__ = [
     # DICOM I/O
-    "get_dicom_values",
     "load_dicom",
     "load_dicom_session",
     "async_load_dicom_session",

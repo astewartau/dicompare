@@ -283,12 +283,10 @@ def determine_field_type_from_values(field_name: str, values: Any) -> str:
     else:
         values_to_check = [v for v in values if v is not None]
     
-    from pydicom.multival import MultiValue
-
     # Check if any values are lists/multi-valued
     has_multiple = False
     for v in values_to_check:
-        if isinstance(v, (list, tuple, MultiValue)):
+        if isinstance(v, (list, tuple)):
             has_multiple = True
             break
         # Also check for backslash-separated values (common in DICOM)

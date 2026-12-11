@@ -14,6 +14,17 @@ import pytest
 from dicompare.session.acquisition import assign_acquisition_and_run_numbers
 
 
+@pytest.fixture(autouse=True, params=["rust", "pandas"])
+def grouping(request, monkeypatch):
+    """Each test runs with the Rust grouping and with the pandas code (used by
+    the pure-Python package and for sessions the Rust code declines)."""
+    if request.param == "pandas":
+        import dicompare.session.acquisition as acqmod
+
+        monkeypatch.setattr(acqmod, "_native_checked", False)
+    return request.param
+
+
 def test_assign_acquisition_and_run_numbers_multiparametric():
     """
     Test that multi-echo acquisitions are properly grouped and runs are detected correctly.

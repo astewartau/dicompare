@@ -7,14 +7,17 @@ drifted from it. The tutorial notebook in ``examples/`` uses them. Every file
 is synthetic; no real or patient data is involved.
 """
 
+import hashlib
 import os
+import struct
 from pathlib import Path
-from typing import Dict, Optional, Sequence, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
-import pydicom
-from pydicom.dataset import Dataset, FileMetaDataset
-from pydicom.uid import ExplicitVRLittleEndian, MRImageStorage, generate_uid
+
+_UID_ROOT = "1.2.826.0.1.3680043.8.498."
+_MR_IMAGE_STORAGE = "1.2.840.10008.5.1.4.1.1.4"
+_EXPLICIT_VR_LITTLE_ENDIAN = "1.2.840.10008.1.2.1"
 
 _COMMON = dict(MRAcquisitionType="3D", NumberOfAverages=1, PixelBandwidth=200, ReceiveCoilName="HeadNeck_64")
 _T1 = dict(_COMMON, SeriesNumber=2, ScanningSequence=["GR", "IR"], RepetitionTime=2400, EchoTime=2.14,
@@ -37,6 +40,53 @@ def _phantom(n: int, slice_index: int, nslices: int) -> np.ndarray:
     return (img * 4000).astype("<u2")
 
 
+def _uid(*parts: str) -> str:
+    """A UID derived from ``parts`` (as pydicom's ``generate_uid(entropy_srcs=parts)``)."""
+    digits = str(int(hashlib.sha512("".join(parts).encode("utf-8")).hexdigest(), 16))
+    return _UID_ROOT + digits[: 64 - len(_UID_ROOT)]
+
+
+def _ds_text(v: Any) -> str:
+    """A DS value as pydicom writes a number set on a DS element."""
+    return repr(float(v))
+
+
+def _element(keyword: str, value: Any) -> Tuple[int, bytes]:
+    """(tag, explicit VR little endian encoding) of one element."""
+    from .dictionary import dictionary_VR, tag_for_keyword
+
+    tag = tag_for_keyword(keyword)
+    vr = dictionary_VR(tag)
+    if vr == "OB or OW":
+        vr = "OW"  # 16-bit pixel data
+    values = value if isinstance(value, (list, tuple)) else [value]
+    if vr == "US":
+        data = struct.pack(f"<{len(values)}H", *values)
+    elif vr in ("OB", "OW"):
+        data = bytes(value) + (b"\0" if len(value) % 2 else b"")
+    else:
+        if vr == "DS":
+            text = "\\".join(_ds_text(v) for v in values)
+        else:
+            text = "\\".join(str(v) for v in values)
+        data = text.encode("ascii")
+        if len(data) % 2:
+            data += b"\0" if vr == "UI" else b" "
+    if vr in ("OB", "OW", "SQ", "UN", "UT", "UC", "UR", "OF", "OD", "OL", "OV", "SV", "UV"):
+        head = struct.pack("<HH2sHI", tag >> 16, tag & 0xFFFF, vr.encode(), 0, len(data))
+    else:
+        head = struct.pack("<HH2sH", tag >> 16, tag & 0xFFFF, vr.encode(), len(data))
+    return tag, head + data
+
+
+def _part10(meta: List[Tuple[str, Any]], dataset: List[Tuple[str, Any]]) -> bytes:
+    """A DICOM Part 10 file (explicit VR little endian) of the given elements."""
+    meta_bytes = b"".join(e for _, e in sorted(_element(k, v) for k, v in meta))
+    group_length = struct.pack("<HH2sHI", 0x0002, 0x0000, b"UL", 4, len(meta_bytes))
+    body = b"".join(e for _, e in sorted(_element(k, v) for k, v in dataset))
+    return b"\0" * 128 + b"DICM" + group_length + meta_bytes + body
+
+
 def _write_acquisition(
     site_dir: Path,
     protocol: str,
@@ -52,42 +102,55 @@ def _write_acquisition(
     out.mkdir(parents=True, exist_ok=True)
     site = site_dir.name
     for itype in image_types:
-        series_uid = generate_uid(entropy_srcs=[site, protocol, itype])
+        series_uid = _uid(site, protocol, itype)
         for echo, te in enumerate(echo_times, start=1):
             for k in range(nslices):
-                ds = Dataset()
-                ds.SOPClassUID = MRImageStorage
-                ds.SOPInstanceUID = generate_uid(entropy_srcs=[site, protocol, itype, str(echo), str(k)])
-                ds.StudyInstanceUID = generate_uid(entropy_srcs=[site])
-                ds.SeriesInstanceUID = series_uid
-                ds.Modality, ds.Manufacturer, ds.MagneticFieldStrength = "MR", "SIEMENS", 3
-                ds.PatientName, ds.PatientID = "Synthetic^Phantom", f"PHANTOM-{site}"
-                ds.StudyDate = ds.SeriesDate = "20260101"
-                ds.SeriesTime = "090000"
-                ds.ProtocolName = ds.SeriesDescription = protocol
-                ds.InstanceNumber = (echo - 1) * nslices + k + 1
-                ds.ImageType = ["ORIGINAL", "PRIMARY", itype]
-                for key, value in params.items():
-                    setattr(ds, key, value)
+                sop_uid = _uid(site, protocol, itype, str(echo), str(k))
+                ds: Dict[str, Any] = {
+                    "SOPClassUID": _MR_IMAGE_STORAGE,
+                    "SOPInstanceUID": sop_uid,
+                    "StudyInstanceUID": _uid(site),
+                    "SeriesInstanceUID": series_uid,
+                    "Modality": "MR",
+                    "Manufacturer": "SIEMENS",
+                    "MagneticFieldStrength": 3,
+                    "PatientName": "Synthetic^Phantom",
+                    "PatientID": f"PHANTOM-{site}",
+                    "StudyDate": "20260101",
+                    "SeriesDate": "20260101",
+                    "SeriesTime": "090000",
+                    "ProtocolName": protocol,
+                    "SeriesDescription": protocol,
+                    "InstanceNumber": (echo - 1) * nslices + k + 1,
+                    "ImageType": ["ORIGINAL", "PRIMARY", itype],
+                }
+                ds.update(params)
                 if te is not None:
-                    ds.EchoTime, ds.EchoNumbers = te, echo
-                ds.PixelSpacing = [pixel_spacing, pixel_spacing]
-                ds.ImageOrientationPatient = [1, 0, 0, 0, 1, 0]
-                ds.ImagePositionPatient = [0, 0, k * params["SliceThickness"]]
-                ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
-                ds.Rows = ds.Columns = n
-                ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 16, 12, 11, 0
-                ds.PixelData = _phantom(n, k, nslices).tobytes()
-                ds.file_meta = FileMetaDataset()
-                ds.file_meta.MediaStorageSOPClassUID = ds.SOPClassUID
-                ds.file_meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
-                ds.file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
+                    ds["EchoTime"], ds["EchoNumbers"] = te, echo
+                ds.update({
+                    "PixelSpacing": [pixel_spacing, pixel_spacing],
+                    "ImageOrientationPatient": [1, 0, 0, 0, 1, 0],
+                    "ImagePositionPatient": [0, 0, k * params["SliceThickness"]],
+                    "SamplesPerPixel": 1,
+                    "PhotometricInterpretation": "MONOCHROME2",
+                    "Rows": n,
+                    "Columns": n,
+                    "BitsAllocated": 16,
+                    "BitsStored": 12,
+                    "HighBit": 11,
+                    "PixelRepresentation": 0,
+                    "PixelData": _phantom(n, k, nslices).tobytes(),
+                })
+                meta = [
+                    ("FileMetaInformationVersion", b"\x00\x01"),
+                    ("MediaStorageSOPClassUID", _MR_IMAGE_STORAGE),
+                    ("MediaStorageSOPInstanceUID", sop_uid),
+                    ("TransferSyntaxUID", _EXPLICIT_VR_LITTLE_ENDIAN),
+                    ("ImplementationClassUID", _uid("dicompare examples")),
+                    ("ImplementationVersionName", "DICOMPARE"),
+                ]
                 path = out / f"{itype}_echo{echo}_slice{k + 1}.dcm"
-                if int(pydicom.__version__.split(".")[0]) >= 3:  # pragma: no cover - dicompare pins pydicom 2
-                    pydicom.dcmwrite(path, ds, enforce_file_format=True)
-                else:
-                    ds.is_little_endian, ds.is_implicit_VR = True, False
-                    pydicom.dcmwrite(path, ds, write_like_original=False)
+                path.write_bytes(_part10(meta, list(ds.items())))
 
 
 def write_multisite_example(dest: Union[str, os.PathLike] = "dicompare_example_data") -> Dict[str, Path]:

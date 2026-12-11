@@ -4,8 +4,8 @@ Coverage-focused unit tests for:
   - dicompare/data_utils.py
 
 These tests exercise branches that were previously uncovered: orphan-series run
-assignment and settings-split logic in acquisition assignment, and the nested
-flatten / AcquisitionDateTime handling in data_utils.
+assignment and settings-split logic in acquisition assignment, and the session
+DataFrame preparation in data_utils.
 """
 
 import numpy as np
@@ -17,13 +17,8 @@ from dicompare.session.acquisition import (
     _dicom_time_to_seconds,
     _normalize_series_description_for_run_detection,
 )
-from dicompare import data_utils
 from dicompare.data_utils import (
     make_dataframe_hashable,
-    _flatten_nested_dict,
-    _reduce_flattened_keys,
-    _convert_to_plain_python_types,
-    _process_dicom_metadata,
     prepare_session_dataframe,
 )
 
@@ -74,6 +69,15 @@ class TestNormalizeSeriesDescription:
 # acquisition.assign_acquisition_and_run_numbers
 # ---------------------------------------------------------------------------
 class TestAssignAcquisitionAndRunNumbers:
+    @pytest.fixture(autouse=True, params=["rust", "pandas"])
+    def grouping(self, request, monkeypatch):
+        """Each test runs with the Rust grouping and with the pandas code."""
+        if request.param == "pandas":
+            import dicompare.session.acquisition as acqmod
+
+            monkeypatch.setattr(acqmod, "_native_checked", False)
+        return request.param
+
     def test_existing_acquisition_column_short_circuit(self):
         df = pd.DataFrame([{"Acquisition": "already", "ProtocolName": "p"}])
         result = assign_acquisition_and_run_numbers(df)
@@ -319,111 +323,8 @@ class TestMakeDataframeHashable:
 
 
 # ---------------------------------------------------------------------------
-# data_utils._flatten_nested_dict / _reduce_flattened_keys
+# data_utils.prepare_session_dataframe
 # ---------------------------------------------------------------------------
-class TestFlattenNestedDict:
-    def test_simple_dict(self):
-        assert _flatten_nested_dict({"a": 1, "b": 2}) == {"a": 1, "b": 2}
-
-    def test_nested_dict(self):
-        assert _flatten_nested_dict({"a": {"b": 1}}) == {"a_b": 1}
-
-    def test_list_of_primitives_kept_whole(self):
-        assert _flatten_nested_dict({"a": [1, 2, 3]}) == {"a": [1, 2, 3]}
-
-    def test_list_of_dicts_descended(self):
-        result = _flatten_nested_dict({"a": [{"b": 1}, {"c": 2}]})
-        assert result == {"a_0_b": 1, "a_1_c": 2}
-
-    def test_list_mixed_dict_and_primitive(self):
-        # Covers line 59: a non-dict item inside a dict-containing list.
-        result = _flatten_nested_dict({"a": [{"b": 1}, 42]})
-        assert result == {"a_0_b": 1, "a_1": 42}
-
-    def test_top_level_list_of_primitives(self):
-        # Covers the top-level list branch (lines 67-77).
-        assert _flatten_nested_dict([1, 2, 3]) == {"": [1, 2, 3]}
-
-    def test_top_level_list_of_dicts(self):
-        result = _flatten_nested_dict([{"a": 1}, {"b": 2}])
-        assert result == {"0_a": 1, "1_b": 2}
-
-    def test_top_level_list_mixed(self):
-        result = _flatten_nested_dict([{"a": 1}, 99])
-        assert result == {"0_a": 1, "1": 99}
-
-    def test_top_level_scalar(self):
-        assert _flatten_nested_dict(5) == {"": 5}
-
-
-class TestReduceFlattenedKeys:
-    def test_reduces_to_last_component(self):
-        assert _reduce_flattened_keys({"a_b_c": 1}) == {"c": 1}
-
-    def test_collision_keeps_first_non_none(self):
-        # Existing None, incoming value -> update.
-        result = _reduce_flattened_keys({"x_c": None, "y_c": 5})
-        assert result == {"c": 5}
-
-    def test_collision_keeps_existing_when_incoming_none(self):
-        result = _reduce_flattened_keys({"x_c": 5, "y_c": None})
-        assert result == {"c": 5}
-
-
-class TestConvertToPlainPythonTypes:
-    def test_float_rounded(self):
-        assert _convert_to_plain_python_types(1.123456789) == round(1.123456789, 5)
-
-    def test_int_preserved(self):
-        assert _convert_to_plain_python_types(np.int64(7)) == 7
-
-    def test_list_recursed(self):
-        assert _convert_to_plain_python_types([1.0000001, 2]) == [1.0, 2]
-
-    def test_dict_recursed(self):
-        assert _convert_to_plain_python_types({"a": 1.0000001}) == {"a": 1.0}
-
-    def test_string_passthrough(self):
-        assert _convert_to_plain_python_types("hello") == "hello"
-
-
-class TestProcessDicomMetadata:
-    def test_enhanced_to_regular_mapping_applied(self):
-        # EffectiveEchoTime -> EchoTime when EchoTime absent.
-        result = _process_dicom_metadata({"EffectiveEchoTime": 2.5})
-        assert result.get("EchoTime") == 2.5
-        assert "EffectiveEchoTime" not in result
-
-    def test_enhanced_empty_source_removed(self):
-        # Source empty but target has a value -> source removed, target kept.
-        result = _process_dicom_metadata({"EffectiveEchoTime": "", "EchoTime": 3.0})
-        assert result.get("EchoTime") == 3.0
-        assert "EffectiveEchoTime" not in result
-
-    def test_acquisition_datetime_split(self):
-        # AcquisitionDateTime split into date + time (lines 188-196).
-        result = _process_dicom_metadata({"AcquisitionDateTime": "20250101123456.000000"})
-        assert result["AcquisitionDate"] == "20250101"
-        assert result["AcquisitionTime"] == "123456.000000"
-
-    def test_acquisition_datetime_no_time_component(self):
-        # Exactly 8 chars -> date set, time None.
-        result = _process_dicom_metadata({"AcquisitionDateTime": "20250101"})
-        assert result["AcquisitionDate"] == "20250101"
-        assert result["AcquisitionTime"] is None
-
-    def test_acquisition_datetime_not_split_when_fields_present(self):
-        result = _process_dicom_metadata(
-            {
-                "AcquisitionDateTime": "20250101123456",
-                "AcquisitionDate": "19990101",
-                "AcquisitionTime": "010101",
-            }
-        )
-        assert result["AcquisitionDate"] == "19990101"
-        assert result["AcquisitionTime"] == "010101"
-
-
 class TestPrepareSessionDataframe:
     def test_empty_raises(self):
         with pytest.raises(ValueError, match="No session data"):

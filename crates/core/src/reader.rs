@@ -2,9 +2,9 @@
 //! (`dcmread(..., stop_before_pixels=True)`), and converting element values
 //! the way pydicom does when they are accessed.
 //!
-//! Anything pydicom would handle in a way this reader does not reproduce
-//! exactly is reported as [`Stop::Fallback`]: the caller then lets pydicom
-//! read that file. [`Stop::NeedMore`] asks for a longer head of the file.
+//! Files pydicom (or dicompare's Python code) would raise on, and the few
+//! malformed files whose reading is not reproduced, are skipped with a reason
+//! ([`Stop::Skip`]). [`Stop::NeedMore`] asks for a longer head of the file.
 
 use crate::dict;
 use crate::py;
@@ -14,8 +14,6 @@ use crate::py;
 pub enum Stop {
     /// The head given is too short; read at least this many bytes.
     NeedMore(usize),
-    /// pydicom must read this file (reason for logs).
-    Fallback(String),
     /// Not a DICOM file (no DICM prefix): pydicom raises InvalidDicomError.
     NotDicom(String),
     /// pydicom (or dicompare's Python code) raises on this file, so
@@ -24,10 +22,6 @@ pub enum Stop {
 }
 
 pub type R<T> = Result<T, Stop>;
-
-pub fn fb<T>(why: impl Into<String>) -> R<T> {
-    Err(Stop::Fallback(why.into()))
-}
 
 pub fn skip<T>(why: impl Into<String>) -> R<T> {
     Err(Stop::Skip(why.into()))
@@ -183,7 +177,7 @@ fn read_dataset<'b>(
             break;
         }
         if e.tag >> 16 == 0xFFFE {
-            return fb("item or delimiter tag inside a dataset");
+            return skip("not supported: item or delimiter tag inside a data set");
         }
         if e.tag == 0x0008_0005 {
             cs = charset_of(&e)?;
@@ -212,7 +206,7 @@ fn charset_of(e: &Elem) -> R<Charset> {
     let raw = match &e.data {
         Data::Raw(b) => *b,
         Data::Empty => &[][..],
-        Data::Seq(_) => return fb("bad Specific Character Set"),
+        Data::Seq(_) => return skip("not supported: Specific Character Set is a sequence"),
     };
     let s = latin1(raw);
     let s = s.trim_end_matches([' ', '\0']);
@@ -220,7 +214,7 @@ fn charset_of(e: &Elem) -> R<Charset> {
     Ok(match crate::charset::convert_encodings(&terms) {
         Ok(e) => Charset::Enc(e),
         Err(crate::charset::DecErr::Unsupported(w)) => Charset::Unsupported(w),
-        Err(crate::charset::DecErr::Invalid) => Charset::Unsupported(s.to_string()),
+        Err(_) => Charset::Unsupported(format!("character set {s}")),
     })
 }
 
@@ -289,7 +283,21 @@ fn next_element<'b>(s: &mut Stream<'b>, implicit: bool, little: bool, stop: Stop
         }
     }
     if vr_s.as_deref() != Some("SQ") {
-        return fb("undefined-length value");
+        // pydicom's read_undefined_length_value: the value runs up to the
+        // first Sequence Delimitation Item tag, which is followed by four
+        // length bytes.
+        let pat: [u8; 4] = if little { [0xFE, 0xFF, 0xDD, 0xE0] } else { [0xFF, 0xFE, 0xE0, 0xDD] };
+        let rest = &s.buf[s.pos.min(s.buf.len())..];
+        return match memchr::memmem::find(rest, &pat) {
+            Some(i) => {
+                s.pos += i + 4;
+                s.read(4)?;
+                let data = if i == 0 { Data::Empty } else { Data::Raw(&rest[..i]) };
+                Ok(Some(Elem { tag, vr, length, data, implicit, little }))
+            }
+            None if !s.complete => Err(Stop::NeedMore(s.buf.len() + 1)),
+            None => skip("not supported: end of file reached before the delimiter (FFFE,E0DD) of an undefined-length value"),
+        };
     }
     let items = read_sequence(s, implicit, little, 0xFFFF_FFFF, cs)?;
     Ok(Some(Elem { tag, vr: Some(*b"SQ"), length, data: Data::Seq(items), implicit, little }))
@@ -335,26 +343,20 @@ pub fn read_file<'b>(buf: &'b [u8], complete: bool, inflated: &'b mut Option<Vec
         return Err(Stop::NotDicom("File is missing DICOM File Meta Information header or the 'DICM' prefix is missing from the header.".into()));
     }
     // File meta information: explicit VR little endian, group 2.
-    if !is_implicit_vr(&s, false, false)? {
-        // ok, explicit as expected
-    } else {
-        let p = s.peek(4)?;
-        if p.len() == 4 && u16_at(&p[0..2], true) == 2 {
-            return fb("implicit VR file meta");
-        }
-    }
+    // File meta written with implicit VR is read as such (read_dataset
+    // switches, as pydicom does).
     let meta = read_dataset(&mut s, false, true, None, StopWhen::NotGroup2, true, &Charset::default_())?;
     if let Some(first) = meta.elems.first() {
         if let Some(v) = first.vr {
             if vr_conv_kind(std::str::from_utf8(&v).unwrap_or("??")).is_none() {
-                return fb("unknown VR in file meta");
+                return skip("not supported: unknown VR in the file meta information");
             }
         }
     }
     // Command set (group 0000) elements after the meta: rare, not handled.
     let p = s.peek(4)?;
     if p.len() >= 2 && u16_at(&p[0..2], true) == 0 && p.len() == 4 {
-        return fb("command set elements");
+        return skip("not supported: command set (0000,xxxx) elements");
     }
     let peek1 = s.peek(1)?;
     let mut implicit = true;
@@ -366,12 +368,12 @@ pub fn read_file<'b>(buf: &'b [u8], complete: bool, inflated: &'b mut Option<Vec
                     let t = latin1(b);
                     let t = t.trim_end_matches([' ', '\0']).to_string();
                     if t.contains('\\') {
-                        return fb("multi-valued transfer syntax");
+                        return skip("not supported: more than one transfer syntax");
                     }
                     t
                 }
                 Data::Empty => String::new(),
-                Data::Seq(_) => return fb("bad transfer syntax"),
+                Data::Seq(_) => return skip("not supported: transfer syntax is a sequence"),
             },
             None => {
                 // pydicom guesses from the first element (issue 258).
@@ -646,10 +648,13 @@ fn decode(ctx: Ctx, b: &[u8]) -> R<String> {
     match &ctx.ds.charset {
         Charset::Enc(e) => match crate::charset::decode_bytes(b, e, &[0x0d, 0x0a, 0x09, 0x0c]) {
             Ok(s) => Ok(s),
-            Err(crate::charset::DecErr::Unsupported(w)) => fb(w),
-            Err(crate::charset::DecErr::Invalid) => fb("undecodable text"),
+            Err(crate::charset::DecErr::Unsupported(w)) => skip(format!("not supported: {w}")),
+            // pydicom raises: LookupError for an unknown codec in text with
+            // escape sequences; UnicodeError cannot reach here.
+            Err(crate::charset::DecErr::Lookup) => skip(format!("unknown encoding: {}", e.join(", "))),
+            Err(crate::charset::DecErr::Invalid) => skip("text that cannot be decoded"),
         },
-        Charset::Unsupported(c) => fb(c.clone()),
+        Charset::Unsupported(c) => skip(format!("not supported: {c}")),
     }
 }
 
@@ -723,7 +728,7 @@ fn numeric_string<'a, 'b>(ctx: Ctx<'a, 'b>, val: &str, b: &'b [u8], f: fn(&str) 
     for p in v.split('\\') {
         match f(p) {
             Ok(x) => parts.push(x),
-            Err(Bad::Unsure) => return fb("DS/IS value"),
+            Err(Bad::Unsure) => return skip("not supported: DS/IS number too large"),
             Err(Bad::Retry) => return text(ctx, b),
         }
     }
@@ -795,6 +800,13 @@ fn convert<'a, 'b>(ctx: Ctx<'a, 'b>, e: &'a Elem<'b>, kind: Kind, b: &'b [u8]) -
                 end -= 1;
             }
             let s = decode(ctx, &b[..end])?;
+            // pydicom encodes each name again with the character sets: a codec
+            // that is not a text encoding raises LookupError there.
+            if let Charset::Enc(encs) = &ctx.ds.charset {
+                if let Some(e) = encs.iter().find(|e| matches!(crate::charset::lookup_codec(e), Some((_, false)))) {
+                    return skip(format!("'{e}' is not a text encoding; use codecs.encode() to handle arbitrary codecs"));
+                }
+            }
             multi(s.split('\\').map(|p| PV::PN(person_name(p))).collect())
         }
         Kind::SQ => {

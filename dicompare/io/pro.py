@@ -13,7 +13,7 @@ This module is based on the parse_siemens_pro.py script and integrates
 
 from pathlib import Path
 from typing import Dict, Any, Optional, Tuple, Union, List
-from twixtools.twixprot import parse_buffer
+
 import itertools
 
 from ..fields import decode as _decode_field, validate_fields as _validate_fields
@@ -35,6 +35,14 @@ from .pro_derived import (
     _detect_image_type,
     _detect_sequence_variant,
 )
+
+def parse_buffer(text):
+    """twixtools' ASCCONV/XProtocol parser (imported when first needed:
+    twixtools loads scipy and matplotlib)."""
+    from twixtools.twixprot import parse_buffer as _parse_buffer
+
+    return _parse_buffer(text)
+
 
 def load_pro_file(pro_file_path: str) -> Dict[str, Any]:
     """

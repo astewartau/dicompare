@@ -1630,7 +1630,6 @@ pub fn data_from_records_json(text: &str) -> Res<Data> {
         match e {
             crate::jsonin::Entry::Rows(r) => rows.extend(r),
             crate::jsonin::Entry::Skip(_) => {}
-            crate::jsonin::Entry::Fallback(_) => return table::fallback("a file is read by the Python reader"),
         }
     }
     if rows.is_empty() {

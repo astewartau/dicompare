@@ -23,12 +23,14 @@ DVS = os.path.join(HERE, "fixtures", "gradients", "DiffusionVectors_AxonDiameter
 
 @pytest.fixture
 def pydicom_lookups(monkeypatch):
-    """Lookups through pydicom (the code used without the compiled core)."""
+    """Lookups from the dictionary files in Python (the code used without the
+    compiled core)."""
     monkeypatch.setattr(dd, "_checked", False)
 
 
 def _python(fn, *args, **kwargs):
-    """fn with the compiled core switched off for lookups and gradients."""
+    """fn with the compiled core switched off for lookups and gradients
+    (the dictionary files read in Python)."""
     saved = dd._checked
     dd._checked = False
     try:
@@ -100,6 +102,54 @@ def test_dictionary_without_core(pydicom_lookups):
     assert dd.native() is None
     assert dd.dictionary_VR((0x0018, 0x0080)) == "DS"
     assert dd.tag_for_keyword("EchoTime") == 0x00180081
+
+
+def _pydicom_entry(datadict, tag):
+    try:
+        return datadict.get_entry(tag)
+    except KeyError:
+        return None
+
+
+def _entry(tag):
+    try:
+        return dd.get_entry(tag)
+    except KeyError:
+        return None
+
+
+def test_dictionary_without_core_matches_pydicom(pydicom_lookups):
+    """Without the core the dictionary files give pydicom's entries."""
+    from pydicom import datadict
+    from pydicom._dicom_dict import DicomDictionary, RepeatersDictionary
+
+    assert dd.native() is None
+    assert list(dd.dictionary_items()) == list(DicomDictionary.items())
+    rng = random.Random(5)
+    tags = rng.sample(sorted(DicomDictionary), 300)
+    # repeating groups (even groups match; odd groups are private and do
+    # not), private and unknown tags
+    for mask in RepeatersDictionary:
+        for fill in ("0", "2", "F", "1"):
+            tags.append(int(mask.replace("x", fill), 16))
+    tags += [0x00191010, 0x00090010, 0x00510010, 0x7FE00011, 0xFFFFFFFF, 0]
+    for tag in tags:
+        assert _entry(tag) == _pydicom_entry(datadict, tag), hex(tag)
+        assert dd.keyword_for_tag(tag) == datadict.keyword_for_tag(tag), hex(tag)
+    keywords = [DicomDictionary[t][4] for t in rng.sample(sorted(DicomDictionary), 300)]
+    keywords += ["", "NoSuchKeyword", "echotime", "OverlayData", "EchoTime"]
+    for keyword in keywords:
+        assert dd.tag_for_keyword(keyword) == datadict.tag_for_keyword(keyword), keyword
+
+
+def test_dictionary_core_matches_pydicom():
+    from pydicom import datadict
+    from pydicom._dicom_dict import RepeatersDictionary
+
+    tags = [0x00180080, 0x00191010, 0x60003000, 0x60013000, 0x60FF3000, 0x50000010, 0x7F110010, 0x00280410]
+    tags += [int(mask.replace("x", "1"), 16) for mask in RepeatersDictionary]
+    for tag in tags:
+        assert _entry(tag) == _pydicom_entry(datadict, tag), hex(tag)
 
 
 # ---------------------------------------------------------------------------

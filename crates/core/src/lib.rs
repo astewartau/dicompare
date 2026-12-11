@@ -3,16 +3,16 @@
 //! pydicom 2.4, nibabel and twixtools), for the Python package (PyO3) and the
 //! web app (WASM).
 //!
-//! The reader follows the Python code step by step. Where a file needs
-//! something it does not reproduce exactly, it says so ([`Outcome::Fallback`])
-//! and the caller hands that file to the Python reader, so the rows are
-//! always the Python reader's rows.
+//! The reader follows the Python code it replaced step by step (that code
+//! was deleted in stage 5). The few malformed files whose reading it does not
+//! reproduce are skipped with a reason ([`Outcome::Skip`]).
 //!
 //! [`check`] validates acquisitions against schemas (stage 3); Python rules
 //! run in the host (`rules_host.py`). [`fields`] (tag information, dictionary
 //! search, field categories, the field registry), [`gradients`] (diffusion
 //! gradient files) and [`schema`] (schema from a session, lint) replace the
-//! remaining Python helpers the web app calls (stage 4).
+//! remaining Python helpers the web app calls (stage 4). [`testdicom`] makes
+//! test DICOMs from schema test data, as pydicom wrote them (stage 5).
 
 pub mod ascconv;
 pub mod check;
@@ -31,6 +31,7 @@ pub mod pyval;
 pub mod reader;
 pub mod schema;
 pub mod table;
+pub mod testdicom;
 pub mod ui;
 pub mod value;
 

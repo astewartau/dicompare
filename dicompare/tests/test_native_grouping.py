@@ -18,6 +18,7 @@ import dicompare.session.acquisition as acqmod
 from dicompare.data_utils import prepare_session_dataframe
 from dicompare.interface import analyze_dicom_files_for_ui
 from dicompare.interface.session_analysis import ui_field_info
+from .dicom_bytes import base, write
 
 native = acqmod.grouping_native()
 pytestmark = pytest.mark.skipif(native is None, reason="dicompare._native not installed")
@@ -122,10 +123,18 @@ def test_declined_session_is_counted():
     assert list(out["Acquisition"]) == ["acq-a", "acq-b"]
 
 
-def test_records_with_fallback_file_go_to_python():
-    records = json.dumps([["a.dcm", 2, "needs Python"]])
-    status, _ = native.analyze_records_json(records, "")
+def test_records_with_unknown_file_status_go_to_pandas():
+    # The reader gives status 0 (rows) or 1 (skipped) only; anything else in
+    # the records makes the Rust table decline, and the pandas code skips the
+    # file ("file not read").
+    [(read, (rows, _))] = native.load_bytes(["b.dcm"], [write(base())])
+    assert read == 0
+    records = json.dumps([["a.dcm", 2, "unknown"], ["b.dcm", 0, rows]])
+    status, text = native.analyze_records_json(records, "")
     assert status == 2
+    assert text == "records could not be read: file status 2 in records JSON"
+    acqs = asyncio.run(analyze_dicom_files_for_ui(dcm.preparsed_dicom_files(records), None))
+    assert len(acqs) == 1
 
 
 def test_no_rows_is_the_python_error():

@@ -8,7 +8,7 @@ use crate::ascconv::{self, A};
 use crate::csa::{self, Csa, Item};
 use crate::dict;
 use crate::py::{self, Parsed};
-use crate::reader::{self, fb, skip, Ctx, Dataset, PV, R};
+use crate::reader::{self, skip, Ctx, Dataset, PV, R};
 use crate::value::{pop, set, Row, V};
 
 /// dicompare.config.NONZERO_FIELDS
@@ -184,7 +184,7 @@ fn flatten_reduce(md: &Row) -> R<Row> {
     for (k, v) in flat {
         let v = plain(v);
         if let V::Dict(_) = v {
-            return fb("dict value after flattening");
+            return skip("not supported: nested value left after flattening");
         }
         let nk = k.rsplit('_').next().unwrap().to_string();
         match reduced.get_mut(&nk) {
@@ -249,12 +249,12 @@ fn pv_str(v: &PV) -> R<String> {
                 parts.push(match it {
                     PV::Str(s) => py::str_repr(s),
                     PV::Int(_) | PV::Float(_) => pv_str(it)?,
-                    _ => return fb("str() of a multi-value"),
+                    _ => return skip("not supported: multi-valued coil name of an unusual type"),
                 });
             }
             format!("[{}]", parts.join(", "))
         }
-        PV::Seq(_) => return fb("str() of a sequence"),
+        PV::Seq(_) => return skip("not supported: coil name is a sequence"),
     })
 }
 
@@ -267,9 +267,10 @@ fn raw(v: &PV) -> R<V> {
         PV::Float(f) => V::Float(*f),
         PV::Multi(items) => V::List(items.iter().map(raw).collect::<R<_>>()?),
         PV::Seq(s) if s.items().is_empty() => V::List(vec![]),
-        PV::PN(_) => return fb("person name in a frame"),
-        PV::Bytes(_) => return fb("bytes in a frame"),
-        PV::Seq(_) => return fb("nested sequence in a frame"),
+        // As in regular files: a person name as its text, bytes as their repr.
+        PV::PN(s) => V::Str(s.clone()),
+        PV::Bytes(b) => V::Str(py::bytes_repr(b)),
+        PV::Seq(_) => return skip("sequence inside a multi-valued frame value"),
     })
 }
 
@@ -335,7 +336,7 @@ fn first_item<'x, 'b>(v: &'x PV<'x, 'b>) -> R<Option<&'x Dataset<'b>>> {
         PV::Seq(s) => Ok(s.items().first()),
         PV::None => Ok(None),
         PV::Str(s) if s.is_empty() => Ok(None),
-        _ => fb("functional group is not a sequence"),
+        _ => skip("not supported: functional group is not a sequence"),
     }
 }
 
@@ -354,7 +355,7 @@ fn shared_groups(ctx: Ctx, out: &mut Row) -> R<()> {
                 set(&mut result, "ReceiveCoilType", V::Str(pv_str(&v)?));
             }
             if let Some(mc) = reader::get_kw(cctx, "MultiCoilDefinitionSequence")? {
-                let PV::Seq(items) = &mc else { return fb("MultiCoilDefinitionSequence") };
+                let PV::Seq(items) = &mc else { return skip("not supported: MultiCoilDefinitionSequence is not a sequence") };
                 set(&mut result, "MultiCoilElementCount", V::Int(items.items().len() as i128));
                 let mut names = Vec::new();
                 for it in items.items() {
@@ -397,7 +398,7 @@ fn enhanced_rows(ctx: Ctx) -> R<Vec<Row>> {
         shared_groups(ctx, &mut common)?;
     }
     let pf = reader::value(ctx, ctx.ds.get(PER_FRAME).unwrap())?;
-    let PV::Seq(frames) = &pf else { return fb("PerFrameFunctionalGroupsSequence is not a sequence") };
+    let PV::Seq(frames) = &pf else { return skip("not supported: PerFrameFunctionalGroupsSequence is not a sequence") };
     let mut rows = Vec::new();
     for (idx, frame) in frames.items().iter().enumerate() {
         let fctx = Ctx { ds: frame, parent: Some(&ctx) };
@@ -491,13 +492,13 @@ fn csa_item_float(it: &Item) -> R<V> {
         Item::Str(s) => match py::parse_float(s) {
             Parsed::Ok(f) => V::Float(f),
             Parsed::Invalid => V::Str(s.clone()),
-            Parsed::Unsure => return fb("CSA value"),
+            Parsed::Unsure => return skip("not supported: number too large in the Siemens CSA header"),
         },
         Item::Bytes(b) => {
             let t: Option<String> = if b.is_ascii() { Some(b.iter().map(|&c| c as char).collect()) } else { None };
             match t.as_deref().map(py::parse_float) {
                 Some(Parsed::Ok(f)) => V::Float(f),
-                Some(Parsed::Unsure) => return fb("CSA value"),
+                Some(Parsed::Unsure) => return skip("not supported: number too large in the Siemens CSA header"),
                 _ => V::Str(py::bytes_repr(b)),
             }
         }
@@ -619,7 +620,7 @@ fn csa_metadata(ctx: Ctx) -> R<Row> {
 }
 
 /// `re.search(r"\bMB(\d+)", s, re.I)` (with_boundary) or `r"mb(\d+)"`.
-fn find_mb(s: &str, with_boundary: bool) -> Option<i128> {
+fn find_mb(s: &str, with_boundary: bool) -> R<Option<i128>> {
     let c: Vec<char> = s.chars().collect();
     for i in 0..c.len().saturating_sub(2) {
         if !(c[i] == 'm' || c[i] == 'M') || !(c[i + 1] == 'b' || c[i + 1] == 'B') {
@@ -633,11 +634,14 @@ fn find_mb(s: &str, with_boundary: bool) -> Option<i128> {
             j += 1;
         }
         if j > i + 2 {
-            let d: String = c[i + 2..j].iter().collect();
-            return d.parse().ok();
+            let d: String = c[i + 2..j].iter().map(|&ch| char::from_digit(py::decimal_value(ch).unwrap(), 10).unwrap()).collect();
+            return match d.parse() {
+                Ok(n) => Ok(Some(n)),
+                Err(_) => skip("not supported: multiband factor too large"),
+            };
         }
     }
-    None
+    Ok(None)
 }
 
 /// `_extract_inferred_metadata`.
@@ -650,20 +654,14 @@ fn inferred(ctx: Ctx) -> R<Row> {
     };
     if let Some(v) = reader::get_kw(ctx, "ImageComments")? {
         let PV::Str(s) = v else { return skip("expected string or bytes-like object") };
-        if s.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
-            return fb("non-ASCII digits");
-        }
-        if let Some(n) = find_mb(&s, true) {
+        if let Some(n) = find_mb(&s, true)? {
             put(&mut m, n);
         }
     }
     if !m.contains_key("MultibandFactor") {
         if let Some(v) = reader::get_kw(ctx, "ProtocolName")? {
             let PV::Str(s) = v else { return skip("expected string or bytes-like object") };
-            if s.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
-                return fb("non-ASCII digits");
-            }
-            if let Some(n) = find_mb(&s, false) {
+            if let Some(n) = find_mb(&s, false)? {
                 put(&mut m, n);
             }
         }
@@ -822,7 +820,7 @@ fn metadata_from_dataset(ctx: Ctx) -> R<Meta> {
                     match py::to_float(x) {
                         Parsed::Ok(v) => f[i] = v,
                         Parsed::Invalid => ok = false,
-                        Parsed::Unsure => return fb("orientation value"),
+                        Parsed::Unsure => return skip("not supported: ImageOrientationPatient number too large"),
                     }
                 }
                 if !ok {
@@ -917,7 +915,7 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
         match ascconv::to_float(a) {
             Parsed::Ok(f) => Ok(Some(f)),
             Parsed::Invalid => Ok(None),
-            Parsed::Unsure => fb("ASCCONV number"),
+            Parsed::Unsure => skip("not supported: ASCCONV number too large"),
         }
     };
     let nonempty = |a: &A| a.truthy() && !matches!(a, A::List(l) if l.is_empty());
@@ -1012,7 +1010,7 @@ fn ascconv_fields(ctx: Ctx, meta: &mut Meta) -> R<()> {
                 A::Str(s) => match py::parse_int(s) {
                     Parsed::Ok(i) => Some(i),
                     Parsed::Invalid => None,
-                    Parsed::Unsure => return fb("lRepetitions value"),
+                    Parsed::Unsure => return skip("not supported: ASCCONV lRepetitions too large"),
                 },
                 _ => None,
             };
@@ -1068,7 +1066,7 @@ fn asl_fields(meta: &mut Meta, manufacturer: &str) -> R<()> {
             match py::to_float(&td) {
                 Parsed::Ok(f) => meta.set("PostLabelDelay", V::Float(f / 1000.0)),
                 Parsed::Invalid => {}
-                Parsed::Unsure => return fb("TriggerDelayTime value"),
+                Parsed::Unsure => return skip("not supported: TriggerDelayTime number too large"),
             }
         }
     }
@@ -1111,7 +1109,7 @@ fn asl_fields(meta: &mut Meta, manufacturer: &str) -> R<()> {
             if !n.is_none() && !g.is_none() {
                 match (py::to_float(&n), py::to_float(&g)) {
                     (Parsed::Ok(a), Parsed::Ok(b)) => meta.set("LabelingDuration", V::Float(a * b)),
-                    (Parsed::Unsure, _) | (_, Parsed::Unsure) => return fb("labeling duration"),
+                    (Parsed::Unsure, _) | (_, Parsed::Unsure) => return skip("not supported: labeling duration number too large"),
                     _ => {}
                 }
             }
@@ -1138,8 +1136,6 @@ pub enum Outcome {
     Rows { rows: Vec<Row>, is_list: bool },
     /// dicompare skips this file (the reason is logged).
     Skip(String),
-    /// The Python reader must handle this file.
-    Fallback(String),
     /// Read at least this many bytes and try again.
     NeedMore(usize),
 }
@@ -1147,15 +1143,14 @@ pub enum Outcome {
 fn from_stop(s: reader::Stop) -> Outcome {
     match s {
         reader::Stop::NeedMore(n) => Outcome::NeedMore(n),
-        reader::Stop::Fallback(w) => Outcome::Fallback(w),
         reader::Stop::NotDicom(w) => Outcome::Skip(w),
         reader::Stop::Skip(w) => Outcome::Skip(w),
     }
 }
 
-/// `load_dicom(bytes)`: the metadata dict (or list of dicts). Files the
-/// Python function would raise on come back as Fallback (or Skip for files
-/// without the DICM prefix, where pydicom raises InvalidDicomError).
+/// `load_dicom(bytes)`: the metadata dict (or list of dicts), or Skip with
+/// the reason (files without the DICM prefix, files pydicom or dicompare's
+/// Python code raised on, malformed files not reproduced).
 pub fn load_dicom(buf: &[u8], complete: bool) -> Outcome {
     let mut inflated = None;
     let file = match reader::read_file(buf, complete, &mut inflated) {

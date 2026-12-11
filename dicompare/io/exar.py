@@ -15,13 +15,21 @@ from pathlib import Path
 from typing import Dict, Any, Optional, Tuple, Union, List, Callable
 
 import pandas as pd
-from twixtools.twixprot import parse_buffer
+
 
 from ..data_utils import make_dataframe_hashable
 # Late-bound module reference (not from-imports): callers and tests may
 # monkeypatch attributes on dicompare.io.pro and expect this module to see it.
 from . import pro as _pro
 from .pro_derived import calculate_other_dicom_fields
+
+def parse_buffer(text):
+    """twixtools' ASCCONV/XProtocol parser (imported when first needed:
+    twixtools loads scipy and matplotlib)."""
+    from twixtools.twixprot import parse_buffer as _parse_buffer
+
+    return _parse_buffer(text)
+
 
 def _decompress_raw_deflate(data: bytes) -> Optional[bytes]:
     """Decompress raw deflate data (no zlib header) used in .exar1 files."""

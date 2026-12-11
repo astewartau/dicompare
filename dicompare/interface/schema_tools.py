@@ -32,16 +32,16 @@ def search_dicom_dictionary(query: str, limit: int = 20) -> List[Dict[str, Any]]
     if nat is not None and isinstance(query, str):
         return json.loads(nat.search_dictionary(query, float(limit)))
 
-    from pydicom.datadict import DicomDictionary, dictionary_VR, dictionary_VM, dictionary_description
+    from ..dictionary import dictionary_items, dictionary_VR, dictionary_VM, dictionary_description
     from ..schema.tags import VR_TO_DATA_TYPE
 
     query_lower = query.lower()
     results = []
     count = 0
 
-    # Search through pydicom's DICOM dictionary (tag_int -> (VR, VM, name,
-    # is_retired, keyword)). Note keyword_for_tag is a function, not a mapping.
-    for tag_int, entry in DicomDictionary.items():
+    # Search through the DICOM dictionary (tag_int -> (VR, VM, name,
+    # is_retired, keyword)), in tag order as pydicom's DicomDictionary.
+    for tag_int, entry in dictionary_items():
         if count >= limit:
             break
 
