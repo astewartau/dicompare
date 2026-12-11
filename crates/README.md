@@ -10,6 +10,8 @@
   `analyze_dicom_files_for_ui`), following pandas' own rules (`table.rs`: dtypes, missing values, group order,
   `npsort.rs`: numpy's sort of InstanceNumber). A session it does not reproduce exactly goes to the pandas
   code (counted in `dicompare.session.acquisition.grouping_fallbacks`).
+  `testdicom.rs` makes test DICOMs from schema test data (`generate_test_dicoms_from_schema`, and
+  `generateTestDicoms` in the web app) as pydicom 2.4 wrote them, in a deflated ZIP, so neither needs pydicom.
 - `py` (`dicompare._native`): PyO3 module used by `load_dicom_session` and `load_dicom`; reads files in
   parallel (rayon), header only, growing each read until the header is in.
 - `wasm`: the same reader for dicompare-web, which runs it in Web Workers on file heads, and the same

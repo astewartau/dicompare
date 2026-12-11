@@ -1,5 +1,6 @@
 """
-Tests for DICOM test file generation from schema.
+Tests for DICOM test file generation from schema (made by the compiled core,
+read back here with pydicom).
 """
 
 import io

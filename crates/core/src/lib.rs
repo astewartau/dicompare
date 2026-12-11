@@ -12,7 +12,8 @@
 //! run in the host (`rules_host.py`). [`fields`] (tag information, dictionary
 //! search, field categories, the field registry), [`gradients`] (diffusion
 //! gradient files) and [`schema`] (schema from a session, lint) replace the
-//! remaining Python helpers the web app calls (stage 4).
+//! remaining Python helpers the web app calls (stage 4). [`testdicom`] makes
+//! test DICOMs from schema test data, as pydicom wrote them (stage 5).
 
 pub mod ascconv;
 pub mod check;
@@ -31,6 +32,7 @@ pub mod pyval;
 pub mod reader;
 pub mod schema;
 pub mod table;
+pub mod testdicom;
 pub mod ui;
 pub mod value;
 
