@@ -53,7 +53,8 @@ PRINTPROT_DIR = os.path.join(FIXTURES, "printprot")
 
 @pytest.fixture
 def pydicom_lookups(monkeypatch):
-    """Dictionary lookups through pydicom, as without the compiled core."""
+    """Dictionary lookups from the dictionary files in Python, as without the
+    compiled core."""
     import dicompare.dictionary as dd
 
     monkeypatch.setattr(dd, "_checked", False)
@@ -821,6 +822,16 @@ class TestValidateAcquisitionDirect:
 # ---------------------------------------------------------------------------
 
 class TestAnalyzeDicomFilesForUi:
+    @pytest.fixture(autouse=True, params=["rust", "pandas"])
+    def grouping(self, request, monkeypatch):
+        """Each test runs with the Rust table and with the pandas code (the
+        pure-Python package, as on Pyodide)."""
+        if request.param == "pandas":
+            import dicompare.session.acquisition as acqmod
+
+            monkeypatch.setattr(acqmod, "_native_checked", False)
+        return request.param
+
     @pytest.mark.asyncio
     async def test_single_acquisition(self):
         with tempfile.TemporaryDirectory() as tmp:

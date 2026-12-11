@@ -8,6 +8,17 @@ from dicompare.interface.web_utils import analyze_dicom_files_for_web
 from dicompare.tests.test_dicom_factory import create_test_dicom_series
 
 
+@pytest.fixture(autouse=True, params=["rust", "pandas"])
+def grouping(request, monkeypatch):
+    """Each test runs with the Rust grouping and with the pandas code (the
+    pure-Python package, as on Pyodide)."""
+    if request.param == "pandas":
+        import dicompare.session.acquisition as acqmod
+
+        monkeypatch.setattr(acqmod, "_native_checked", False)
+    return request.param
+
+
 @pytest.mark.asyncio
 async def test_analyze_dicom_files_for_web_basic():
     """Test analyze_dicom_files_for_web with valid DICOM data."""

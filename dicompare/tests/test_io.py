@@ -155,36 +155,24 @@ ACQUISITION_MODELS = ["not", "a", "dict"]
     return create_dummy_python_module(temp_dir, content, filename="invalid_models.py")
 
 
-# ---------- Tests for get_dicom_values and load_dicom ----------
+# ---------- Tests for load_dicom ----------
 
-def test_get_dicom_values_skip_pixel():
-    ds = create_dummy_file_dataset("dummy", include_pixel=True)
-    # Use skip_pixel_data True so pixel data is omitted.
-    result = dicompare.io.get_dicom_values(ds, skip_pixel_data=True)
-    # Expect PatientName but no pixel data.
-    assert "PatientName" in result
-    for key in result.keys():
-        assert "7FE0,0010" not in key and key != "(7FE0,0010)"
-
-def test_get_dicom_values_no_skip_pixel():
-    ds = create_dummy_file_dataset("dummy", include_pixel=True)
-    # Even if skip_pixel_data is False, binary data is filtered out.
-    result = dicompare.io.get_dicom_values(ds, skip_pixel_data=False)
-    assert "PatientName" in result
-    # Pixel data element should be None or not present.
-    pixel_keys = [key for key in result if "7FE0" in key]
-    for k in pixel_keys:
-        assert result[k] is None
+def test_load_dicom_leaves_out_pixel_data(dicom_file):
+    # Pixel data (and other binary values) never reach the metadata.
+    result = dicompare.io.load_dicom(dicom_file)
+    assert result["PatientName"] == "Test^Patient"
+    assert "PixelData" not in result
+    assert not any("7FE0" in key for key in result)
 
 def test_load_dicom_with_file(dicom_file):
-    result = dicompare.io.load_dicom(dicom_file, skip_pixel_data=True)
+    result = dicompare.io.load_dicom(dicom_file)
     assert "PatientName" in result
-    assert result.get("InstanceNumber") is not None
+    assert result.get("InstanceNumber") == 5
 
 def test_load_dicom_with_bytes(dicom_bytes):
-    result = dicompare.io.load_dicom(dicom_bytes, skip_pixel_data=True)
+    result = dicompare.io.load_dicom(dicom_bytes)
     assert "PatientName" in result
-    assert result.get("InstanceNumber") is not None
+    assert result.get("InstanceNumber") == 5
 
 
 # ---------- Tests for load_nifti_session ----------
@@ -213,24 +201,20 @@ async def test_async_load_dicom_session_bytes(dicom_bytes):
         progress_list.append(p)
     df = await dicompare.io.async_load_dicom_session(
         dicom_bytes=dicom_dict,
-        skip_pixel_data=True,
         show_progress=False,
         progress_function=progress_fn,
-        parallel_workers=1
     )
     assert not df.empty
-    # Check that progress function was called.
-    assert progress_list or progress_list == []
+    # The progress function hears when loading is done.
+    assert progress_list == [100]
 
 @pytest.mark.asyncio
 async def test_async_load_dicom_session_dir(temp_dir, dicom_file):
     # Test branch for session_dir
     df = await dicompare.io.async_load_dicom_session(
         session_dir=temp_dir,
-        skip_pixel_data=True,
         show_progress=False,
         progress_function=None,
-        parallel_workers=1
     )
     assert not df.empty
 
@@ -239,10 +223,8 @@ def test_load_dicom_session_wrapper(dicom_bytes):
     dicom_dict = {"dummy": dicom_bytes}
     df = dicompare.io.load_dicom_session(
         dicom_bytes=dicom_dict,
-        skip_pixel_data=True,
         show_progress=False,
         progress_function=None,
-        parallel_workers=1
     )
     assert not df.empty
 
@@ -251,7 +233,6 @@ def test_async_load_dicom_session_error():
         asyncio.run(dicompare.io.async_load_dicom_session(
             session_dir=None,
             dicom_bytes=None,
-            skip_pixel_data=True
         ))
 
 

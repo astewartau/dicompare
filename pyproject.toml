@@ -56,7 +56,7 @@ check-hidden = true
 # some special typo-close "words", and base64 image data in notebook outputs
 ignore-regex = '\b(adRes)\b|"image/png": ".*"'
 # ALS = Amyotrophic Lateral Sclerosis (medical term, not typo for "also")
-ignore-words-list = 'nd,te,ALS,Reson,infarction,mapp,commun'
+ignore-words-list = 'nd,te,ot,ALS,Reson,infarction,mapp,commun'
 
 [tool.pytest.ini_options]
 asyncio_mode = "strict"

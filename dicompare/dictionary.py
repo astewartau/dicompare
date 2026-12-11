@@ -111,7 +111,7 @@ def get_entry(tag: Any) -> Tuple[str, str, str, str, str]:
     if nat is None:
         public, repeaters, _ = _python_tables()
         entry = public.get(t)
-        if entry is None:
+        if entry is None and not (t >> 16) & 1:  # pydicom skips repeaters for private tags
             entry = next((e for value, mask, e in repeaters if t & mask == value), None)
     else:
         entry = nat.dictionary_entry(t)
