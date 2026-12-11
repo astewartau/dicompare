@@ -260,6 +260,11 @@ class Schema:
             data = make_json_serializable(build_schema(session.frame, fields))
         data = {**data, "name": name, "description": description or data.get("description", ""),
                 "version": str(data.get("version") or "1.0")}
+        # Fields without a DICOM tag are marked "derived", as schemas from the web app are.
+        for acq in data.get("acquisitions", {}).values():
+            for f in acq.get("fields", []) + [f for s in acq.get("series", []) for f in s.get("fields", [])]:
+                if f.get("tag") is None:
+                    f["tag"] = "derived"
         return cls(make_json_serializable(data))
 
     def to_dict(self) -> Dict[str, Any]:

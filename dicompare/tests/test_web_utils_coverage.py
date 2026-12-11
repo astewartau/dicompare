@@ -51,6 +51,14 @@ PRINTPROT_DIR = os.path.join(FIXTURES, "printprot")
 # make_json_serializable
 # ---------------------------------------------------------------------------
 
+@pytest.fixture
+def pydicom_lookups(monkeypatch):
+    """Dictionary lookups through pydicom, as without the compiled core."""
+    import dicompare.dictionary as dd
+
+    monkeypatch.setattr(dd, "_checked", False)
+
+
 class TestMakeJsonSerializable:
     def test_numpy_scalars_and_arrays(self):
         data = {
@@ -245,7 +253,7 @@ class TestLoadProtocolForUi:
         with mock.patch(
             "dicompare.io.load_pro_file_schema_format", return_value=fake
         ), mock.patch(
-            "pydicom.datadict.dictionary_VR", side_effect=KeyError("boom")
+            "dicompare.dictionary.dictionary_VR", side_effect=KeyError("boom")
         ):
             result = load_protocol_for_ui(b"x", "mock.pro", "pro")
         acq = result[0]
@@ -360,8 +368,9 @@ class TestSearchDicomDictionary:
         assert match[0]["suggested_data_type"].startswith("list_") or \
             match[0]["suggested_data_type"] == "string"
 
-    def test_dictionary_lookup_failure_falls_back(self):
-        # If per-tag lookups raise, the except branch supplies UN/1/keyword.
+    def test_dictionary_lookup_failure_falls_back(self, pydicom_lookups):
+        # If per-tag lookups raise, the except branch supplies UN/1/keyword
+        # (the pydicom path, used without the compiled core).
         with mock.patch(
             "pydicom.datadict.dictionary_VR", side_effect=KeyError("boom")
         ):
@@ -934,7 +943,7 @@ class TestAnalyzeDicomFilesForWebProgress:
         assert 80 in percentages  # "Organizing acquisitions" stage
 
     @pytest.mark.asyncio
-    async def test_field_type_none_duplicate_id_and_slice_count_branches(self):
+    async def test_field_type_none_duplicate_id_and_slice_count_branches(self, pydicom_lookups):
         # Feed a crafted web result + cached session to exercise the branches
         # that fill in missing fieldType/tag, dedupe acquisition ids, build the
         # series/file mapping, and compute sliceCount from a Siemens mosaic.
@@ -990,7 +999,7 @@ class TestAnalyzeDicomFilesForWebProgress:
             "dicompare.interface.session_analysis._analyze_dicom_session_core",
             side_effect=fake_core,
         ), mock.patch(
-            "pydicom.datadict.dictionary_VR", side_effect=KeyError("boom")
+            "dicompare.dictionary.dictionary_VR", side_effect=KeyError("boom")
         ):
             result = await analyze_dicom_files_for_ui({"x.dcm": b"x"})
 
