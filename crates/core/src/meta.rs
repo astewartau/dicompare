@@ -637,7 +637,7 @@ fn find_mb(s: &str, with_boundary: bool) -> R<Option<i128>> {
             let d: String = c[i + 2..j].iter().map(|&ch| char::from_digit(py::decimal_value(ch).unwrap(), 10).unwrap()).collect();
             return match d.parse() {
                 Ok(n) => Ok(Some(n)),
-                Err(_) => skip("multiband factor too large"),
+                Err(_) => skip("not supported: multiband factor too large"),
             };
         }
     }

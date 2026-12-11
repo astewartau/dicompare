@@ -800,6 +800,13 @@ fn convert<'a, 'b>(ctx: Ctx<'a, 'b>, e: &'a Elem<'b>, kind: Kind, b: &'b [u8]) -
                 end -= 1;
             }
             let s = decode(ctx, &b[..end])?;
+            // pydicom encodes each name again with the character sets: a codec
+            // that is not a text encoding raises LookupError there.
+            if let Charset::Enc(encs) = &ctx.ds.charset {
+                if let Some(e) = encs.iter().find(|e| matches!(crate::charset::lookup_codec(e), Some((_, false)))) {
+                    return skip(format!("'{e}' is not a text encoding; use codecs.encode() to handle arbitrary codecs"));
+                }
+            }
             multi(s.split('\\').map(|p| PV::PN(person_name(p))).collect())
         }
         Kind::SQ => {
