@@ -331,8 +331,8 @@ pub fn build_schema(
     };
     let available: Vec<&str> = reference.iter().copied().filter(|f| t.has(f)).collect();
     let mut by_acq: std::collections::BTreeMap<&str, Vec<usize>> = Default::default();
-    for r in 0..t.n {
-        by_acq.entry(acquisition[r].as_str()).or_default().push(r);
+    for (r, a) in acquisition.iter().enumerate().take(t.n) {
+        by_acq.entry(a.as_str()).or_default().push(r);
     }
     let mut schema: IndexMap<String, SchemaAcq> = IndexMap::new();
     for (name, rows) in &by_acq {
