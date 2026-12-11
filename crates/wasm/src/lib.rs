@@ -15,6 +15,10 @@
 //! `{"results": [...], "jobs": [...]}`: the web app's result rows, with rule
 //! rows pending, and the rule jobs for `rules_host.py` in Pyodide;
 //! `finishResults(resultsJson, outcomesJson)` fills the rule outcomes in.
+//!
+//! Field lookups and gradient files: `fieldInfo`, `searchFields`,
+//! `categorizeFields`, `loadGradientFile`, `attachGradientFiles` (what the
+//! web worker's messages of the same names returned from Python).
 
 use wasm_bindgen::prelude::*;
 
@@ -134,4 +138,47 @@ pub fn finish_results(results_json: &str, outcomes_json: &str) -> Result<String,
     let o: serde_json::Value = serde_json::from_str(outcomes_json).map_err(|e| JsError::new(&e.to_string()))?;
     dicompare_core::check::finish_ui(&mut r, &dicompare_core::check::outcomes_from_json(&o));
     Ok(r.to_string())
+}
+
+// ---- Field lookups and gradient files (stage 4) ----
+
+/// `get_tag_info(fieldOrTag)` as JSON: `{"tag", "name", "type", "fieldType"}`.
+#[wasm_bindgen(js_name = fieldInfo)]
+pub fn field_info(field_or_tag: &str) -> String {
+    dicompare_core::fields::tag_info(field_or_tag).json().to_string()
+}
+
+/// `search_dicom_dictionary(query, limit)` as JSON.
+#[wasm_bindgen(js_name = searchFields)]
+pub fn search_fields(query: &str, limit: f64) -> String {
+    dicompare_core::fields::search(query, limit).to_string()
+}
+
+/// The test-DICOM generator's field categories:
+/// `{"standardFields", "handledFields", "unhandledFields", "unhandledFieldWarnings"}`.
+#[wasm_bindgen(js_name = categorizeFields)]
+pub fn categorize_fields(fields_json: &str, test_data_json: &str) -> Result<String, JsError> {
+    let f: serde_json::Value = serde_json::from_str(fields_json).map_err(|e| JsError::new(&e.to_string()))?;
+    let t: serde_json::Value = serde_json::from_str(test_data_json).map_err(|e| JsError::new(&e.to_string()))?;
+    dicompare_core::fields::categorize_summary(&f, &t).map(|v| v.to_string()).map_err(|e| JsError::new(&e))
+}
+
+/// Diffusion descriptors from a gradient file (`{"dvs": text}` or
+/// `{"bvec": text, "bval": text}`) as derived fields: `{"fields": [...]}`.
+#[wasm_bindgen(js_name = loadGradientFile)]
+pub fn load_gradient_file(files_json: &str, b_max: Option<f64>) -> Result<String, JsError> {
+    let f: serde_json::Value = serde_json::from_str(files_json).map_err(|e| JsError::new(&e.to_string()))?;
+    let f = f.as_object().ok_or_else(|| JsError::new("files must be an object"))?;
+    dicompare_core::gradients::load_gradient_file(f, b_max).map(|v| v.to_string()).map_err(|e| JsError::new(&e))
+}
+
+/// Binds gradient files (`[{name, content}]`) to the acquisitions they
+/// describe: `{"acquisitions", "bound", "unmatched"}`.
+#[wasm_bindgen(js_name = attachGradientFiles)]
+pub fn attach_gradient_files(acquisitions_json: &str, files_json: &str) -> Result<String, JsError> {
+    let a: serde_json::Value = serde_json::from_str(acquisitions_json).map_err(|e| JsError::new(&e.to_string()))?;
+    let f: serde_json::Value = serde_json::from_str(files_json).map_err(|e| JsError::new(&e.to_string()))?;
+    let serde_json::Value::Array(a) = a else { return Err(JsError::new("acquisitions must be a list")) };
+    let serde_json::Value::Array(f) = f else { return Err(JsError::new("files must be a list")) };
+    dicompare_core::gradients::attach(a, &f).map(|v| v.to_string()).map_err(|e| JsError::new(&e))
 }
