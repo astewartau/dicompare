@@ -19,6 +19,10 @@
 //! Field lookups and gradient files: `fieldInfo`, `searchFields`,
 //! `categorizeFields`, `loadGradientFile`, `attachGradientFiles` (what the
 //! web worker's messages of the same names returned from Python).
+//!
+//! Test DICOMs: `generateTestDicoms(testDataJson, fieldsJson,
+//! acquisitionInfoJson)` returns the ZIP of generated files (what
+//! `generate_test_dicoms_from_schema` returned from Python).
 
 use wasm_bindgen::prelude::*;
 
@@ -181,4 +185,47 @@ pub fn attach_gradient_files(acquisitions_json: &str, files_json: &str) -> Resul
     let serde_json::Value::Array(a) = a else { return Err(JsError::new("acquisitions must be a list")) };
     let serde_json::Value::Array(f) = f else { return Err(JsError::new("files must be a list")) };
     dicompare_core::gradients::attach(a, &f).map(|v| v.to_string()).map_err(|e| JsError::new(&e))
+}
+
+// ---- Test DICOMs ----
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = Math)]
+    fn random() -> f64;
+
+    type Date;
+    #[wasm_bindgen(constructor)]
+    fn new() -> Date;
+    #[wasm_bindgen(method, js_name = getFullYear)]
+    fn year(this: &Date) -> f64;
+    #[wasm_bindgen(method, js_name = getMonth)]
+    fn month0(this: &Date) -> f64;
+    #[wasm_bindgen(method, js_name = getDate)]
+    fn day(this: &Date) -> f64;
+    #[wasm_bindgen(method, js_name = getHours)]
+    fn hours(this: &Date) -> f64;
+    #[wasm_bindgen(method, js_name = getMinutes)]
+    fn minutes(this: &Date) -> f64;
+    #[wasm_bindgen(method, js_name = getSeconds)]
+    fn seconds(this: &Date) -> f64;
+    #[wasm_bindgen(method, js_name = getTime)]
+    fn time(this: &Date) -> f64;
+}
+
+/// Test DICOMs from schema test data (`generate_test_dicoms_from_schema`):
+/// the ZIP bytes. Throws an Error saying what is wrong when the input cannot
+/// be made into files.
+#[wasm_bindgen(js_name = generateTestDicoms)]
+pub fn generate_test_dicoms(test_data_json: &str, fields_json: &str, acquisition_info_json: &str) -> Result<Vec<u8>, JsError> {
+    let now = Date::new();
+    let date = format!("{:04}{:02}{:02}", now.year() as u32, now.month0() as u32 + 1, now.day() as u32);
+    let time = format!("{:02}{:02}{:02}", now.hours() as u32, now.minutes() as u32, now.seconds() as u32);
+    let mut seed = now.time() as u64;
+    for _ in 0..3 {
+        seed = seed.rotate_left(21) ^ (random() * 4294967296.0) as u64;
+    }
+    dicompare_core::testdicom::generate_json(test_data_json, fields_json, acquisition_info_json, seed, &date, &time)
+        .map(|(zip, _notes)| zip)
+        .map_err(|e| JsError::new(&format!("Could not generate test DICOMs: {e}")))
 }

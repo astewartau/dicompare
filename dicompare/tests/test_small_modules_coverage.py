@@ -32,18 +32,18 @@ def _read_first_dicom(zip_bytes):
         return [pydicom.dcmread(io.BytesIO(zf.read(n))) for n in names]
 
 
-def test_dicom_generator_invalid_tag_is_skipped(capsys):
-    """A malformed tag string is skipped (hits the except branch)."""
+def test_dicom_generator_invalid_tag_is_skipped(caplog):
+    """A malformed tag string is skipped, with a warning."""
     test_data = [{"BadField": 5, "RepetitionTime": 2000}]
     field_definitions = [
         {"name": "BadField", "tag": "notahex,zz", "vr": "DS"},
         {"name": "RepetitionTime", "tag": "0018,0080", "vr": "DS"},
     ]
-    zip_bytes = generate_test_dicoms_from_schema(test_data, field_definitions)
+    with caplog.at_level("WARNING", logger="dicompare.io.dicom_generator"):
+        zip_bytes = generate_test_dicoms_from_schema(test_data, field_definitions)
     ds = _read_first_dicom(zip_bytes)[0]
     assert str(ds.RepetitionTime) == "2000.0"
-    out = capsys.readouterr().out
-    assert "Skipping invalid tag" in out
+    assert "Skipping invalid tag" in caplog.text
 
 
 def test_dicom_generator_series_grouping_shares_uid():
@@ -117,19 +117,21 @@ def test_dicom_generator_string_field_and_none():
     assert ds.SequenceName == "epfid2d1_64"
 
 
-def test_dicom_generator_uncastable_value_is_caught(capsys):
-    """A value that cannot be cast for its VR is caught and skipped (except branch)."""
-    # RepetitionTime is DS; a non-numeric string triggers float() failure inside the
-    # try block -> caught, warning printed, generation still succeeds.
+def test_dicom_generator_uncastable_value_is_caught(caplog):
+    """A value that cannot be cast for its VR is left out, with a warning."""
+    # RepetitionTime is DS; a non-numeric string cannot be made a float, so the
+    # field is left out and generation still succeeds.
     test_data = [{"RepetitionTime": ["not_a_number"], "EchoTime": 2.46}]
     field_definitions = [
         {"name": "RepetitionTime", "tag": "0018,0080", "vr": "DS"},
         {"name": "EchoTime", "tag": "0018,0081", "vr": "DS"},
     ]
-    zip_bytes = generate_test_dicoms_from_schema(test_data, field_definitions)
+    with caplog.at_level("WARNING", logger="dicompare.io.dicom_generator"):
+        zip_bytes = generate_test_dicoms_from_schema(test_data, field_definitions)
     ds = _read_first_dicom(zip_bytes)[0]
     assert str(ds.EchoTime) == "2.46"
-    assert "Could not set RepetitionTime" in capsys.readouterr().out
+    assert "RepetitionTime" not in ds
+    assert "Could not set RepetitionTime" in caplog.text
 
 
 def test_dicom_generator_special_multiband_field():
@@ -154,6 +156,59 @@ def test_dicom_generator_unknown_tag_frontend_vr_fallback():
     zip_bytes = generate_test_dicoms_from_schema(test_data, field_definitions)
     dss = _read_first_dicom(zip_bytes)
     assert len(dss) == 1  # DICOM generated without error
+    # Not written anywhere (Python's setattr(ds, "", value) used to set
+    # (300A,0782), the last tag with an empty keyword).
+    assert 0x300A0782 not in dss[0]
+    assert 0x00111010 not in dss[0]
+
+
+def test_dicom_generator_unwritable_value_raises():
+    """A value pydicom accepted but could not write fails the whole call."""
+    # Text for an FD field (pydicom 2.4 raised writing it).
+    test_data = [{"DiffusionBValue": "1000"}]
+    field_definitions = [{"name": "DiffusionBValue", "tag": "0018,9087", "vr": "FD"}]
+    with pytest.raises(ValueError, match="DiffusionBValue"):
+        generate_test_dicoms_from_schema(test_data, field_definitions)
+
+
+def test_dicom_generator_file_layout():
+    """Part-10 layout: preamble, DICM, file meta as pydicom writes it."""
+    zip_bytes = generate_test_dicoms_from_schema(
+        [{"EchoTime": 2.46}, {"EchoTime": 3.5}], [{"name": "EchoTime", "tag": "0018,0081"}]
+    )
+    with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+        assert zf.testzip() is None
+        assert zf.namelist() == ["test_dicom_000.dcm", "test_dicom_001.dcm"]
+        raw = zf.read("test_dicom_000.dcm")
+    assert raw[:128] == b"\0" * 128 and raw[128:132] == b"DICM"
+    ds = pydicom.dcmread(io.BytesIO(raw))
+    meta = ds.file_meta
+    assert meta.FileMetaInformationVersion == b"\0\1"
+    assert meta.TransferSyntaxUID == "1.2.840.10008.1.2.1"
+    assert meta.MediaStorageSOPInstanceUID == ds.SOPInstanceUID
+    assert meta.ImplementationVersionName == "DICOMPARE_TEST_GEN_1.0"
+    for uid in (ds.SOPInstanceUID, ds.StudyInstanceUID, ds.SeriesInstanceUID, ds.FrameOfReferenceUID):
+        assert uid.startswith("1.2.826.0.1.3680043.8.498.") and len(uid) == 64
+    assert ds.AccessionNumber == "TEST_ACC_000"
+    assert ds.SeriesNumber == 1 and ds.InstanceNumber == 1
+    # the group length counts the file meta elements after it
+    first = raw.index(b"\x08\x00\x08\x00CS", 132)  # (0008,0008) ImageType
+    assert meta.FileMetaInformationGroupLength == first - 144
+    import numpy as np
+
+    pixels = np.frombuffer(ds.PixelData, dtype="<u2").reshape(64, 64)
+    assert pixels.sum() == 24 * 24 * 1000 and pixels[20, 20] == 1000 and pixels[19, 19] == 0
+
+
+def test_dicom_generator_needs_native(monkeypatch):
+    """Without the compiled core, generating raises ImportError."""
+    import dicompare
+    import dicompare.io.dicom_generator as gen
+
+    monkeypatch.setattr(dicompare, "_native", None, raising=False)
+    monkeypatch.setitem(__import__("sys").modules, "dicompare._native", None)
+    with pytest.raises(ImportError, match="compiled core"):
+        gen.generate_test_dicoms_from_schema([{}], [])
 
 
 # ---------------------------------------------------------------------------

@@ -669,6 +669,35 @@ fn lint_plan(schema_json: &str) -> Option<String> {
     dicompare_core::schema::lint_plan(&v).ok().map(|v| v.to_string())
 }
 
+/// `generate_test_dicoms_from_schema` (dicompare.io.dicom_generator) from
+/// JSON text: `(zip_bytes, notes)`, notes being the fields left out and why.
+/// The seed and the study date ("%Y%m%d") and time ("%H%M%S") make the
+/// UIDs and dates; ValueError when the input cannot be made into files.
+#[pyfunction]
+fn generate_test_dicoms<'py>(
+    py: Python<'py>,
+    test_data_json: &str,
+    fields_json: &str,
+    acquisition_info_json: &str,
+    seed: u64,
+    study_date: &str,
+    study_time: &str,
+) -> PyResult<(Bound<'py, pyo3::types::PyBytes>, Vec<String>)> {
+    let (zip, notes) = py
+        .detach(|| {
+            dicompare_core::testdicom::generate_json(
+                test_data_json,
+                fields_json,
+                acquisition_info_json,
+                seed,
+                study_date,
+                study_time,
+            )
+        })
+        .map_err(val_err)?;
+    Ok((pyo3::types::PyBytes::new(py, &zip), notes))
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(load_paths, m)?)?;
@@ -698,6 +727,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(attach_gradient_files, m)?)?;
     m.add_function(wrap_pyfunction!(build_schema, m)?)?;
     m.add_function(wrap_pyfunction!(lint_plan, m)?)?;
+    m.add_function(wrap_pyfunction!(generate_test_dicoms, m)?)?;
     m.add("MIN_PAIR_SCORE", dicompare_core::check::MIN_PAIR_SCORE)?;
     m.add("DEFAULT_SETTINGS_FIELDS", dicompare_core::grouping::DEFAULT_SETTINGS_FIELDS.to_vec())?;
     m.add("DEFAULT_SERIES_FIELDS", dicompare_core::grouping::DEFAULT_SERIES_FIELDS.to_vec())?;
