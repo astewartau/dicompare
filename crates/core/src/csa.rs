@@ -1,7 +1,7 @@
 //! Siemens CSA image header, read as nibabel's `csareader.read` reads it.
 
 use crate::py;
-use crate::reader::{fb, skip, R};
+use crate::reader::{skip, R};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
@@ -98,7 +98,7 @@ pub fn read(b: &[u8]) -> R<Csa> {
                 continue;
             }
             if item_len < 0 {
-                return fb("CSA negative item length");
+                return skip("not supported: negative item length in the Siemens CSA header");
             }
             let raw = &b[ptr..ptr + item_len as usize];
             ptr += item_len as usize;

@@ -3,7 +3,7 @@
 //! backtracking order), into Python-like values.
 
 use crate::py::{self, Parsed};
-use crate::reader::{fb, R};
+use crate::reader::{skip, R};
 
 /// A dict key: twixtools can end up with int keys in a dict.
 #[derive(Debug, Clone, PartialEq)]
@@ -237,10 +237,10 @@ const END: &str = "### ASCCONV END ###";
 
 /// twixtools `parse_buffer` on the ASCCONV text dicompare extracts. Errors in
 /// twixtools give an empty dict (as dicompare catches them); cases this does
-/// not reproduce return Fallback.
+/// not reproduce skip the file.
 pub fn parse_buffer(text: &str) -> R<A> {
     if text.contains("<Param") {
-        return fb("XProtocol parameters in ASCCONV text");
+        return skip("not supported: XProtocol parameters inside the ASCCONV text");
     }
     // r'### ASCCONV BEGIN[^\n]*\n(.*)\s### ASCCONV END ###' (DOTALL), search
     let mut group0: Option<&str> = None;
@@ -274,7 +274,7 @@ pub fn parse_buffer(text: &str) -> R<A> {
     let chars: Vec<char> = g.chars().collect();
     let mut prot = A::Dict(vec![]);
     for (name, value) in assignments(&chars) {
-        let Some(key) = key_parts(&name) else { return fb("ASCCONV index") };
+        let Some(key) = key_parts(&name) else { return skip("not supported: ASCCONV array index too large") };
         if key.is_empty() {
             continue;
         }

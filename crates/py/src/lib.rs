@@ -3,8 +3,7 @@
 //! Each function returns, per file, `(status, payload)`:
 //! - `(0, (rows, is_list))`: the metadata rows (`is_list` true for enhanced
 //!   multi-frame files, which `load_dicom` returns as a list);
-//! - `(1, reason)`: dicompare skips this file;
-//! - `(2, reason)`: the Python reader must handle this file.
+//! - `(1, reason)`: dicompare skips this file.
 
 use dicompare_core::{Outcome, Row, V};
 use pyo3::prelude::*;
@@ -43,8 +42,7 @@ fn outcome_to_py<'py>(py: Python<'py>, o: &Outcome) -> PyResult<Bound<'py, PyTup
             PyTuple::new(py, [0i32.into_pyobject(py)?.into_any(), payload.into_any()])
         }
         Outcome::Skip(w) => (1i32, w.as_str()).into_pyobject(py),
-        Outcome::Fallback(w) => (2i32, w.as_str()).into_pyobject(py),
-        Outcome::NeedMore(_) => (2i32, "header longer than the file").into_pyobject(py),
+        Outcome::NeedMore(_) => (1i32, "header longer than the file").into_pyobject(py),
     }
 }
 
@@ -76,7 +74,7 @@ fn parse_path(path: &str, key: &str, session: bool) -> Outcome {
     };
     match run() {
         Ok(o) => o,
-        Err(e) => Outcome::Fallback(format!("could not read file: {e}")),
+        Err(e) => Outcome::Skip(format!("could not read file: {e}")),
     }
 }
 
@@ -251,9 +249,6 @@ struct LoadedSession {
     /// (key, reason) of files dicompare skips
     #[pyo3(get)]
     skipped: Vec<(String, String)>,
-    /// keys of files the Python reader must read
-    #[pyo3(get)]
-    fallback: Vec<String>,
 }
 
 #[pymethods]
@@ -304,12 +299,12 @@ fn load_session_bytes(
     let outs: Vec<Outcome> = py.detach(|| {
         run_in(&p, || keys.par_iter().zip(data.par_iter()).map(|(k, d)| dicompare_core::load_one(d, true, k)).collect())
     });
-    let mut s = LoadedSession { rows: Vec::new(), skipped: Vec::new(), fallback: Vec::new() };
+    let mut s = LoadedSession { rows: Vec::new(), skipped: Vec::new() };
     for (k, o) in keys.into_iter().zip(outs) {
         match o {
             Outcome::Rows { rows, .. } => s.rows.extend(rows),
             Outcome::Skip(w) => s.skipped.push((k, w)),
-            Outcome::Fallback(_) | Outcome::NeedMore(_) => s.fallback.push(k),
+            Outcome::NeedMore(_) => s.skipped.push((k, "header longer than the file".into())),
         }
     }
     Ok(s)

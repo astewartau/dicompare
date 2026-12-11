@@ -547,7 +547,6 @@ pub fn analyze_records_json(text: &str, timestamp: &str) -> (i32, String) {
         match e {
             crate::jsonin::Entry::Rows(r) => rows.extend(r),
             crate::jsonin::Entry::Skip(_) => {}
-            crate::jsonin::Entry::Fallback(_) => return (2, "a file is read by the Python reader".into()),
         }
     }
     outcome(analyze_rows(&rows, None, timestamp))

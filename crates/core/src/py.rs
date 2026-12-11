@@ -26,15 +26,55 @@ pub fn is_word(c: char) -> bool {
     c == '_' || c.is_alphanumeric()
 }
 
-/// Python's `\d` (Unicode decimal digit). Non-ASCII digits are rare in DICOM;
-/// `is_numeric` is close enough for them.
-pub fn is_digit(c: char) -> bool {
-    c.is_ascii_digit() || (!c.is_ascii() && c.is_numeric())
+/// First code point of every run of ten Unicode decimal digits (category Nd),
+/// from Python 3.12's `unicodedata` (Unicode 15.0): each run is 0-9.
+const DECIMAL_ZEROS: &[u32] = &[0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0, 0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x11066, 0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0, 0x11730, 0x118E0, 0x11950, 0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16A60, 0x16AC0, 0x16B50, 0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0, 0x1E4F0, 0x1E950, 0x1FBF0];
+
+/// `unicodedata.decimal(c)`: the value of a Unicode decimal digit.
+pub fn decimal_value(c: char) -> Option<u32> {
+    if c.is_ascii() {
+        return c.to_digit(10);
+    }
+    let cp = c as u32;
+    let i = DECIMAL_ZEROS.partition_point(|&z| z <= cp);
+    if i == 0 {
+        return None;
+    }
+    let d = cp - DECIMAL_ZEROS[i - 1];
+    (d < 10).then_some(d)
 }
 
-/// Digits with single underscores between them (PEP 515), ASCII only.
-/// Returns the digits without underscores, or None. Non-ASCII digits make the
-/// caller fall back to Python.
+/// Python's `\d` in a str pattern (Unicode decimal digit).
+pub fn is_digit(c: char) -> bool {
+    decimal_value(c).is_some()
+}
+
+/// The text `int()` and `float()` parse (CPython's
+/// `_PyUnicode_TransformDecimalAndSpaceToASCII`): decimal digits become ASCII
+/// digits, whitespace a space; any other non-ASCII character makes the text
+/// invalid (None).
+fn to_ascii_number(t: &str) -> Option<std::borrow::Cow<'_, str>> {
+    if t.is_ascii() {
+        return Some(std::borrow::Cow::Borrowed(t));
+    }
+    let mut out = String::with_capacity(t.len());
+    for c in t.chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else if is_space(c) {
+            out.push(' ');
+        } else if let Some(d) = decimal_value(c) {
+            out.push(char::from_digit(d, 10).unwrap());
+        } else {
+            return None;
+        }
+    }
+    Some(std::borrow::Cow::Owned(out))
+}
+
+/// Digits with single underscores between them (PEP 515), ASCII only
+/// (callers convert other decimal digits first). Returns the digits without
+/// underscores, or None.
 fn digit_part(s: &str) -> Option<String> {
     if s.is_empty() {
         return None;
@@ -61,7 +101,8 @@ fn digit_part(s: &str) -> Option<String> {
 }
 
 /// Result of parsing as Python would: a value, a definite ValueError, or a
-/// case we do not reproduce (caller falls back to Python).
+/// number too large for these types (Python's int has no limit; callers skip
+/// the file).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Parsed<T> {
     Ok(T),
@@ -71,10 +112,8 @@ pub enum Parsed<T> {
 
 /// `int(s)` for a str.
 pub fn parse_int(s: &str) -> Parsed<i128> {
-    let t = strip(s);
-    if !t.is_ascii() {
-        return if t.chars().any(|c| !c.is_ascii() && c.is_numeric()) { Parsed::Unsure } else { Parsed::Invalid };
-    }
+    let Some(t) = to_ascii_number(strip(s)) else { return Parsed::Invalid };
+    let t: &str = &t;
     let (neg, body) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),
         Some(b'+') => (false, &t[1..]),
@@ -83,16 +122,14 @@ pub fn parse_int(s: &str) -> Parsed<i128> {
     let Some(d) = digit_part(body) else { return Parsed::Invalid };
     match d.parse::<i128>() {
         Ok(v) => Parsed::Ok(if neg { -v } else { v }),
-        Err(_) => Parsed::Unsure, // larger than i128: Python copes, we fall back
+        Err(_) => Parsed::Unsure, // larger than i128: Python copes, callers skip the file
     }
 }
 
 /// `int(s, 16)` for a str (accepts an optional 0x prefix and underscores).
 pub fn parse_int16(s: &str) -> Parsed<i128> {
-    let t = strip(s);
-    if !t.is_ascii() {
-        return Parsed::Unsure;
-    }
+    let Some(t) = to_ascii_number(strip(s)) else { return Parsed::Invalid };
+    let t: &str = &t;
     let (neg, mut body) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),
         Some(b'+') => (false, &t[1..]),
@@ -119,10 +156,8 @@ pub fn parse_int16(s: &str) -> Parsed<i128> {
 
 /// `float(s)` for a str.
 pub fn parse_float(s: &str) -> Parsed<f64> {
-    let t = strip(s);
-    if !t.is_ascii() {
-        return if t.chars().any(|c| !c.is_ascii() && c.is_numeric()) { Parsed::Unsure } else { Parsed::Invalid };
-    }
+    let Some(t) = to_ascii_number(strip(s)) else { return Parsed::Invalid };
+    let t: &str = &t;
     let (neg, body) = match t.as_bytes().first() {
         Some(b'-') => (true, &t[1..]),
         Some(b'+') => (false, &t[1..]),

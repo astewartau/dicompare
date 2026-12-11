@@ -10,7 +10,10 @@ use std::sync::OnceLock;
 pub enum DecErr {
     /// Python raises UnicodeError (pydicom then decodes with replacement characters).
     Invalid,
-    /// Not reproduced here (the caller falls back).
+    /// Python raises LookupError: no such text codec (pydicom then uses the
+    /// default encoding where it catches it).
+    Lookup,
+    /// A Python codec this reader has no tables for (the file is skipped).
     Unsupported(String),
 }
 
@@ -74,26 +77,146 @@ pub fn convert_encodings(terms: &[String]) -> Result<Vec<String>, DecErr> {
     Ok(py)
 }
 
-/// `_python_encoding_for_corrected_encoding`, for the patterns pydicom
-/// patches; other unknown names would need Python's codec registry.
+/// `_python_encoding_for_corrected_encoding`: common misspellings patched,
+/// else the term itself when Python's codec registry knows it, else the
+/// default encoding (pydicom warns).
 fn corrected(term: &str) -> Result<String, DecErr> {
-    let b = term.as_bytes();
-    let patched = if term.len() >= 6 && term.starts_with("ISO") && b[3] != b'_' && &term[4..6] == "IR" {
-        Some(format!("ISO_IR{}", &term[6..]))
-    } else if term.len() >= 12
-        && term.starts_with("ISO")
-        && &term[4..8] == "2022"
-        && &term[9..11] == "IR"
-        && !term.starts_with("ISO 2022 IR ")
+    let c: Vec<char> = term.chars().collect();
+    let at = |i: usize| c.get(i).copied();
+    let tail = |i: usize| c.iter().skip(i).collect::<String>();
+    let starts = |p: &str| term.starts_with(p);
+    // re.match('^ISO[^_]IR', t) / re.match('^(?=ISO.2022.IR.)(?!ISO 2022 IR )', t)
+    let patched = if starts("ISO") && at(3).is_some_and(|x| x != '_') && at(4) == Some('I') && at(5) == Some('R') {
+        Some(format!("ISO_IR{}", tail(6)))
+    } else if starts("ISO")
+        && c.len() >= 12
+        && [3, 8, 11].iter().all(|&i| c[i] != '\n')
+        && c[4..8] == ['2', '0', '2', '2']
+        && c[9..11] == ['I', 'R']
+        && !starts("ISO 2022 IR ")
     {
-        Some(format!("ISO 2022 IR {}", &term[12..]))
+        Some(format!("ISO 2022 IR {}", tail(12)))
     } else {
         None
     };
-    match patched {
-        Some(p) => Ok(python_encoding(&p).unwrap_or(DEFAULT).to_string()),
-        None => Err(DecErr::Unsupported(format!("character set {term}"))),
+    Ok(match patched {
+        Some(p) => python_encoding(&p).unwrap_or(DEFAULT).to_string(),
+        None => match lookup_codec(term) {
+            Some(_) => term.to_string(),
+            None => DEFAULT.to_string(),
+        },
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Python's codec registry (names only)
+// ---------------------------------------------------------------------------
+
+struct Names {
+    text: std::collections::HashSet<&'static str>,
+    other: std::collections::HashSet<&'static str>,
+    aliases: std::collections::HashMap<&'static str, &'static str>,
+}
+
+fn names() -> &'static Names {
+    static T: OnceLock<Names> = OnceLock::new();
+    T.get_or_init(|| {
+        let mut n = Names { text: Default::default(), other: Default::default(), aliases: Default::default() };
+        for line in include_str!("../data/charsets/names.txt").lines() {
+            if line.starts_with('#') || line.is_empty() {
+                continue;
+            }
+            match line.split_once(' ') {
+                Some((a, m)) => {
+                    n.aliases.insert(a, m);
+                }
+                None => match line.strip_prefix('!') {
+                    Some(m) => {
+                        n.other.insert(m);
+                    }
+                    None => {
+                        n.text.insert(line);
+                    }
+                },
+            }
+        }
+        n
+    })
+}
+
+/// CPython's `_Py_normalize_encoding` (on the UTF-8 bytes): ASCII letters,
+/// digits and dots kept, letters lower-cased, every other run of bytes one
+/// underscore between kept characters.
+fn normalize_codec_name(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut punct = false;
+    for &c in name.as_bytes() {
+        if c.is_ascii_alphanumeric() || c == b'.' {
+            if punct && !out.is_empty() {
+                out.push('_');
+            }
+            punct = false;
+            out.push(c.to_ascii_lowercase() as char);
+        } else {
+            punct = true;
+        }
     }
+    out
+}
+
+/// `codecs.lookup(name)` with the standard `encodings` search function: the
+/// codec module and whether it is a text encoding, or None (LookupError).
+pub fn lookup_codec(name: &str) -> Option<(&'static str, bool)> {
+    let n = names();
+    let norm = normalize_codec_name(name);
+    let aliased = n.aliases.get(norm.as_str()).or_else(|| n.aliases.get(norm.replace('.', "_").as_str())).copied();
+    let mut candidates: Vec<&str> = Vec::new();
+    if let Some(a) = aliased {
+        candidates.push(a);
+    }
+    candidates.push(&norm);
+    for m in candidates {
+        if m.is_empty() || m.contains('.') {
+            continue;
+        }
+        if let Some(t) = n.text.get(m) {
+            return Some((t, true));
+        }
+        if let Some(t) = n.other.get(m) {
+            return Some((t, false));
+        }
+    }
+    None
+}
+
+/// The codec module `bytes.decode(b, codec)` uses, for the names pydicom
+/// gives directly and (through the registry) any other name.
+fn module_of(codec: &str) -> Result<&'static str, DecErr> {
+    Ok(match codec {
+        "iso8859" | "latin_1" => "latin_1",
+        "UTF8" => "utf_8",
+        "iso8859_2" => "iso8859_2",
+        "iso8859_3" => "iso8859_3",
+        "iso8859_4" => "iso8859_4",
+        "iso_ir_126" => "iso8859_7",
+        "iso_ir_127" => "iso8859_6",
+        "iso_ir_138" => "iso8859_8",
+        "iso_ir_144" => "iso8859_5",
+        "iso_ir_148" => "iso8859_9",
+        "iso_ir_166" => "tis_620",
+        "shift_jis" => "shift_jis",
+        "euc_kr" => "euc_kr",
+        "iso_ir_58" | "GB2312" => "gb2312",
+        "GBK" => "gbk",
+        "GB18030" => "gb18030",
+        "iso2022_jp" => "iso2022_jp",
+        "iso2022_jp_2" => "iso2022_jp_2",
+        _ => match lookup_codec(codec) {
+            Some((m, true)) => m,
+            // bytes.decode with a codec that is not a text encoding, or none.
+            _ => return Err(DecErr::Lookup),
+        },
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -188,28 +311,28 @@ table!(
         .collect()
 );
 
-fn single_table(codec: &str) -> Option<&'static Vec<Option<char>>> {
-    Some(match codec {
+fn single_table(module: &str) -> Option<&'static Vec<Option<char>>> {
+    Some(match module {
         "iso8859_2" => t_8859_2(),
         "iso8859_3" => t_8859_3(),
         "iso8859_4" => t_8859_4(),
-        "iso_ir_126" => t_126(),
-        "iso_ir_127" => t_127(),
-        "iso_ir_138" => t_138(),
-        "iso_ir_144" => t_144(),
-        "iso_ir_148" => t_148(),
-        "iso_ir_166" => t_166(),
+        "iso8859_7" => t_126(),
+        "iso8859_6" => t_127(),
+        "iso8859_8" => t_138(),
+        "iso8859_5" => t_144(),
+        "iso8859_9" => t_148(),
+        "tis_620" => t_166(),
         _ => return None,
     })
 }
 
-fn multi_tables(codec: &str) -> Option<(&'static Vec<Option<char>>, &'static Two, bool)> {
-    Some(match codec {
+fn multi_tables(module: &str) -> Option<(&'static Vec<Option<char>>, &'static Two, bool)> {
+    Some(match module {
         "shift_jis" => (t_sjis1(), t_sjis2(), false),
         "euc_kr" => (t_euckr1(), t_euckr2(), false),
-        "iso_ir_58" | "GB2312" => (t_gb2312_1(), t_gb2312_2(), false),
-        "GBK" => (t_gbk1(), t_gbk2(), false),
-        "GB18030" => (t_gb18030_1(), t_gb18030_2(), true),
+        "gb2312" => (t_gb2312_1(), t_gb2312_2(), false),
+        "gbk" => (t_gbk1(), t_gbk2(), false),
+        "gb18030" => (t_gb18030_1(), t_gb18030_2(), true),
         _ => return None,
     })
 }
@@ -236,30 +359,50 @@ fn gb18030_four(b: &[u8]) -> Option<char> {
     None
 }
 
-fn decode_multi(b: &[u8], one: &[Option<char>], two: &Two, four: bool) -> Result<String, DecErr> {
+/// One step of CPython's stateless multi-byte decoders (shift_jis, euc_kr,
+/// gb2312, gbk, gb18030) at `b[i]`: the character and its length, or the
+/// length of the error (one byte, or the rest of the input when it ends
+/// inside a four-byte GB18030 sequence).
+fn multi_step(b: &[u8], i: usize, one: &[Option<char>], two: &Two, four: bool, euc_kr: bool) -> Result<(char, usize), Result<usize, DecErr>> {
+    if let Some(c) = one[b[i] as usize] {
+        return Ok((c, 1));
+    }
+    if euc_kr && b[i] == 0xa4 && b.get(i + 1) == Some(&0xd4) {
+        // KS X 1001:1998 Annex 3 make-up sequence: not reproduced.
+        return Err(Err(DecErr::Unsupported("EUC-KR make-up sequence".into())));
+    }
+    if i + 1 < b.len() {
+        if let Some(c) = two.get(b[i], b[i + 1]) {
+            return Ok((c, 2));
+        }
+        if four && (0x81..=0xfe).contains(&b[i]) && (0x30..=0x39).contains(&b[i + 1]) {
+            if i + 3 >= b.len() {
+                return Err(Ok(b.len() - i));
+            }
+            if let Some(c) = gb18030_four(&b[i..i + 4]) {
+                return Ok((c, 4));
+            }
+        }
+    }
+    Err(Ok(1))
+}
+
+fn decode_multi(b: &[u8], one: &[Option<char>], two: &Two, four: bool, euc_kr: bool, replace: bool) -> Result<String, DecErr> {
     let mut s = String::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if let Some(c) = one[b[i] as usize] {
-            s.push(c);
-            i += 1;
-            continue;
-        }
-        if i + 1 < b.len() {
-            if let Some(c) = two.get(b[i], b[i + 1]) {
+        match multi_step(b, i, one, two, four, euc_kr) {
+            Ok((c, n)) => {
                 s.push(c);
-                i += 2;
-                continue;
+                i += n;
             }
-            if four && i + 3 < b.len() {
-                if let Some(c) = gb18030_four(&b[i..i + 4]) {
-                    s.push(c);
-                    i += 4;
-                    continue;
-                }
+            Err(Ok(n)) if replace => {
+                s.push('\u{fffd}');
+                i += n;
             }
+            Err(Ok(_)) => return Err(DecErr::Invalid),
+            Err(Err(e)) => return Err(e),
         }
-        return Err(DecErr::Invalid);
     }
     Ok(s)
 }
@@ -289,8 +432,12 @@ fn decode_iso2022(b: &[u8], jp2: bool) -> Result<String, DecErr> {
                 (M::J208, 3)
             } else if jp2 && rest.starts_with(b"\x1b$(D") {
                 (M::J212, 4)
-            } else {
+            } else if jp2 {
+                // iso2022_jp_2 designations not reproduced (GB2312, KS C 5601, G2 sets).
                 return Err(DecErr::Unsupported("ISO 2022 escape sequence".into()));
+            } else {
+                // Not an iso2022_jp designation: Python raises UnicodeDecodeError.
+                return Err(DecErr::Invalid);
             };
             m = nm;
             i += n;
@@ -331,40 +478,43 @@ fn decode_iso2022(b: &[u8], jp2: bool) -> Result<String, DecErr> {
     Ok(s)
 }
 
-/// `bytes.decode(codec)` (strict).
-pub fn decode(b: &[u8], codec: &str) -> Result<String, DecErr> {
-    match codec {
-        "iso8859" | "latin_1" => Ok(b.iter().map(|&c| c as char).collect()),
-        "UTF8" => String::from_utf8(b.to_vec()).map_err(|_| DecErr::Invalid),
+fn decode_module(b: &[u8], module: &str, replace: bool) -> Result<String, DecErr> {
+    match module {
+        "latin_1" => Ok(b.iter().map(|&c| c as char).collect()),
+        "utf_8" if replace => Ok(String::from_utf8_lossy(b).into_owned()),
+        "utf_8" => String::from_utf8(b.to_vec()).map_err(|_| DecErr::Invalid),
+        "ascii" if replace => Ok(b.iter().map(|&c| if c < 0x80 { c as char } else { '\u{fffd}' }).collect()),
+        "ascii" => b.iter().map(|&c| if c < 0x80 { Ok(c as char) } else { Err(DecErr::Invalid) }).collect(),
+        "iso2022_jp" | "iso2022_jp_2" if replace => Err(DecErr::Unsupported(format!("replacement decoding with {module}"))),
         "iso2022_jp" => decode_iso2022(b, false),
         "iso2022_jp_2" => decode_iso2022(b, true),
         _ => {
-            if let Some(t) = single_table(codec) {
-                let mut s = String::with_capacity(b.len());
-                for &c in b {
-                    s.push(t[c as usize].ok_or(DecErr::Invalid)?);
-                }
-                return Ok(s);
+            if let Some(t) = single_table(module) {
+                return b
+                    .iter()
+                    .map(|&c| match t[c as usize] {
+                        Some(ch) => Ok(ch),
+                        None if replace => Ok('\u{fffd}'),
+                        None => Err(DecErr::Invalid),
+                    })
+                    .collect();
             }
-            if let Some((o, t, f)) = multi_tables(codec) {
-                return decode_multi(b, o, t, f);
+            if let Some((o, t, f)) = multi_tables(module) {
+                return decode_multi(b, o, t, f, module == "euc_kr", replace);
             }
-            Err(DecErr::Unsupported(format!("codec {codec}")))
+            Err(DecErr::Unsupported(format!("text in Python codec {module}")))
         }
     }
 }
 
-/// `bytes.decode(codec, errors='replace')`, for the codecs where Python's
-/// replacement is simple to reproduce.
+/// `bytes.decode(codec)` (strict).
+pub fn decode(b: &[u8], codec: &str) -> Result<String, DecErr> {
+    decode_module(b, module_of(codec)?, false)
+}
+
+/// `bytes.decode(codec, errors='replace')`.
 pub fn decode_replace(b: &[u8], codec: &str) -> Result<String, DecErr> {
-    match codec {
-        "iso8859" | "latin_1" => Ok(b.iter().map(|&c| c as char).collect()),
-        "UTF8" => Ok(String::from_utf8_lossy(b).into_owned()),
-        _ => match single_table(codec) {
-            Some(t) => Ok(b.iter().map(|&c| t[c as usize].unwrap_or('\u{fffd}')).collect()),
-            None => Err(DecErr::Unsupported(format!("replacement decoding with {codec}"))),
-        },
-    }
+    decode_module(b, module_of(codec)?, true)
 }
 
 const ESC: u8 = 0x1b;
@@ -420,7 +570,12 @@ fn escaped_fragment(f: &[u8], encodings: &[String], delims: &[u8]) -> Result<Str
 pub fn decode_bytes(value: &[u8], encodings: &[String], delims: &[u8]) -> Result<String, DecErr> {
     let enc0 = encodings[0].as_str();
     if !value.contains(&ESC) {
-        return decode_or_replace(value, enc0, enc0);
+        return match decode(value, enc0) {
+            Err(DecErr::Invalid) => decode_replace(value, enc0),
+            // Unknown codec: pydicom uses the default encoding.
+            Err(DecErr::Lookup) => decode(value, DEFAULT),
+            other => other,
+        };
     }
     let mut out = String::new();
     let mut i = 0;

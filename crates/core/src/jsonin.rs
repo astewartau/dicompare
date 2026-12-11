@@ -17,7 +17,6 @@ type R<T> = Result<T, String>;
 pub enum Entry {
     Rows(Vec<Row>),
     Skip(String),
-    Fallback(String),
 }
 
 impl<'a> Parser<'a> {
@@ -286,10 +285,7 @@ impl<'a> Parser<'a> {
                     Entry::Rows(rows)
                 }
                 1 => Entry::Skip(self.string()?),
-                _ => Entry::Fallback(match self.value()? {
-                    V::Str(s) => s,
-                    other => format!("{other:?}"),
-                }),
+                s => return Err(format!("file status {s} in records JSON")),
             };
             self.expect(b']')?;
             out.push((name, entry));

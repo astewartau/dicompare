@@ -83,11 +83,6 @@ pub fn outcome_json(o: &Outcome) -> String {
             write_str(&mut s, w);
             s.push(']');
         }
-        Outcome::Fallback(w) => {
-            s.push_str("[2,");
-            write_str(&mut s, w);
-            s.push(']');
-        }
         Outcome::NeedMore(n) => s.push_str(&format!("[3,{n}]")),
     }
     s
