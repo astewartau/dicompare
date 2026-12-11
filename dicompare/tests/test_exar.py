@@ -10,7 +10,7 @@ thickness regression.
 import pytest
 from pathlib import Path
 
-from dicompare import load_exar_file_schema_format
+from dicompare.io import load_exar_file_schema_format
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures" / "exar"

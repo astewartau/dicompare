@@ -10,7 +10,7 @@ import os
 import pandas as pd
 from pathlib import Path
 
-from dicompare import load_pro_file, load_pro_session, load_pro_file_schema_format
+from dicompare.io import load_pro_file, load_pro_session, load_pro_file_schema_format
 
 
 # Get the fixtures directory

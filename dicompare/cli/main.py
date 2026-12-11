@@ -8,6 +8,7 @@ import argparse
 import concurrent.futures
 import json
 import logging
+import multiprocessing
 import os
 import sys
 from typing import List, Optional
@@ -108,7 +109,9 @@ def check_command(args) -> int:
     status = EXIT_PASS
     lines = []
     workers = args.jobs or min(4, os.cpu_count() or 1)
-    with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as ex:
+    # spawn, not fork: the Rust reader's thread pool does not survive a fork
+    ctx = multiprocessing.get_context("spawn")
+    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as ex:
         futures = [ex.submit(_check_one, p, schema.data, fixed) for p in args.data]
         for fut in futures:
             path, rep, err = fut.result()

@@ -7,25 +7,15 @@ pinned here too.
 """
 
 import pytest
-from dicompare.validation.helpers import field_has_graded_edges, validate_field_graded
+import pandas as pd
+
+from dicompare.validation import check_acquisition_compliance
 
 
 def status(fdef, value):
-    st, _, _ = validate_field_graded("F", [value], fdef)
-    return st
-
-
-class TestHasGradedEdges:
-    def test_opt_in_by_error_keys(self):
-        assert field_has_graded_edges({"errorMin": 2}) is True
-        assert field_has_graded_edges({"errorMax": 6}) is True
-        assert field_has_graded_edges({"errorTolerance": 1}) is True
-
-    def test_legacy_fields_are_not_graded(self):
-        assert field_has_graded_edges({"value": 3}) is False
-        assert field_has_graded_edges({"min": 3, "max": 5}) is False
-        assert field_has_graded_edges({"value": 3, "tolerance": 0.1}) is False
-        assert field_has_graded_edges({"value": 3, "severity": "warning"}) is False
+    df = pd.DataFrame({"Acquisition": ["A"], "F": [value]})
+    rec = check_acquisition_compliance(df, {"fields": [dict(fdef, field="F")]}, acquisition_name="A")[0]
+    return rec["status"]
 
 
 class TestGradedRange:
@@ -86,9 +76,6 @@ class TestGradedTolerance:
     def test_list_number_per_element(self):
         # tolerance/errorTolerance apply per element for list_number fields
         fdef = {"value": 3, "tolerance": 0.5, "errorTolerance": 1.0}
-        st, _, _ = validate_field_graded("F", [(3.0, 2.6)], fdef)
-        assert st == "ok"
-        st, _, _ = validate_field_graded("F", [(3.0, 2.2)], fdef)   # one element in warn band
-        assert st == "warning"
-        st, _, _ = validate_field_graded("F", [(3.0, 4.5)], fdef)   # one element past error
-        assert st == "error"
+        assert status(fdef, (3.0, 2.6)) == "ok"
+        assert status(fdef, (3.0, 2.2)) == "warning"   # one element in warn band
+        assert status(fdef, (3.0, 4.5)) == "error"     # one element past error

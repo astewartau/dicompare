@@ -104,7 +104,8 @@ def test_each(tmp_path, capsys):
     with zipfile.ZipFile(z, "w") as zf:
         for f in good.iterdir():
             zf.write(f, f.name)
-    s = schema_for(tmp_path, [{"field": "FlipAngle", "value": 9}])
+    s = schema_for(tmp_path, [{"field": "FlipAngle", "value": 9}, {"field": "EchoTime", "value": 3},
+                              {"field": "RepetitionTime", "value": 2000}])
     code, out, _ = run(["check", "--each", str(good), str(bad), str(z), "--schema", s, "--format", "json", "-j", "2"], capsys)
     lines = [json.loads(x) for x in out.strip().splitlines()]
     assert code == 1

@@ -160,7 +160,7 @@ ACQUISITION_MODELS = ["not", "a", "dict"]
 def test_get_dicom_values_skip_pixel():
     ds = create_dummy_file_dataset("dummy", include_pixel=True)
     # Use skip_pixel_data True so pixel data is omitted.
-    result = dicompare.get_dicom_values(ds, skip_pixel_data=True)
+    result = dicompare.io.get_dicom_values(ds, skip_pixel_data=True)
     # Expect PatientName but no pixel data.
     assert "PatientName" in result
     for key in result.keys():
@@ -169,7 +169,7 @@ def test_get_dicom_values_skip_pixel():
 def test_get_dicom_values_no_skip_pixel():
     ds = create_dummy_file_dataset("dummy", include_pixel=True)
     # Even if skip_pixel_data is False, binary data is filtered out.
-    result = dicompare.get_dicom_values(ds, skip_pixel_data=False)
+    result = dicompare.io.get_dicom_values(ds, skip_pixel_data=False)
     assert "PatientName" in result
     # Pixel data element should be None or not present.
     pixel_keys = [key for key in result if "7FE0" in key]
@@ -177,12 +177,12 @@ def test_get_dicom_values_no_skip_pixel():
         assert result[k] is None
 
 def test_load_dicom_with_file(dicom_file):
-    result = dicompare.load_dicom(dicom_file, skip_pixel_data=True)
+    result = dicompare.io.load_dicom(dicom_file, skip_pixel_data=True)
     assert "PatientName" in result
     assert result.get("InstanceNumber") is not None
 
 def test_load_dicom_with_bytes(dicom_bytes):
-    result = dicompare.load_dicom(dicom_bytes, skip_pixel_data=True)
+    result = dicompare.io.load_dicom(dicom_bytes, skip_pixel_data=True)
     assert "PatientName" in result
     assert result.get("InstanceNumber") is not None
 
@@ -190,7 +190,7 @@ def test_load_dicom_with_bytes(dicom_bytes):
 # ---------- Tests for load_nifti_session ----------
 
 def test_load_nifti_session(nifti_file):
-    df = dicompare.load_nifti_session(session_dir=os.path.dirname(nifti_file), acquisition_fields=["ProtocolName"], show_progress=False)
+    df = dicompare.io.load_nifti_session(session_dir=os.path.dirname(nifti_file), acquisition_fields=["ProtocolName"], show_progress=False)
     # Check expected columns from nibabel and JSON inclusion.
     assert "NIfTI_Path" in df.columns
     assert "NIfTI_Shape" in df.columns
@@ -211,7 +211,7 @@ async def test_async_load_dicom_session_bytes(dicom_bytes):
     progress_list = []
     def progress_fn(p):
         progress_list.append(p)
-    df = await dicompare.async_load_dicom_session(
+    df = await dicompare.io.async_load_dicom_session(
         dicom_bytes=dicom_dict,
         skip_pixel_data=True,
         show_progress=False,
@@ -225,7 +225,7 @@ async def test_async_load_dicom_session_bytes(dicom_bytes):
 @pytest.mark.asyncio
 async def test_async_load_dicom_session_dir(temp_dir, dicom_file):
     # Test branch for session_dir
-    df = await dicompare.async_load_dicom_session(
+    df = await dicompare.io.async_load_dicom_session(
         session_dir=temp_dir,
         skip_pixel_data=True,
         show_progress=False,
@@ -237,7 +237,7 @@ async def test_async_load_dicom_session_dir(temp_dir, dicom_file):
 def test_load_dicom_session_wrapper(dicom_bytes):
     # Use the synchronous wrapper with dicom_bytes.
     dicom_dict = {"dummy": dicom_bytes}
-    df = dicompare.load_dicom_session(
+    df = dicompare.io.load_dicom_session(
         dicom_bytes=dicom_dict,
         skip_pixel_data=True,
         show_progress=False,
@@ -248,7 +248,7 @@ def test_load_dicom_session_wrapper(dicom_bytes):
 
 def test_async_load_dicom_session_error():
     with pytest.raises(ValueError, match="Either session_dir or dicom_bytes must be provided."):
-        asyncio.run(dicompare.async_load_dicom_session(
+        asyncio.run(dicompare.io.async_load_dicom_session(
             session_dir=None,
             dicom_bytes=None,
             skip_pixel_data=True
@@ -271,7 +271,7 @@ def test_assign_acquisition_and_run_numbers_basic():
         "StudyTime": ["120000", "130000", "120000"],
     }
     df = pd.DataFrame(data)
-    df_out = dicompare.assign_acquisition_and_run_numbers(df.copy())
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(df.copy())
     # Acquisition column should be set.
     assert "Acquisition" in df_out.columns
     # RunNumber column should exist and be numeric.
@@ -296,7 +296,7 @@ def test_assign_acquisition_and_run_numbers_multiple_protocols():
         "StudyDate": ["20210101", "20210101", "20210101", "20210101"],
     }
     df = pd.DataFrame(data)
-    df_out = dicompare.assign_acquisition_and_run_numbers(df.copy())
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(df.copy())
     
     # Should have two different acquisitions
     unique_acquisitions = df_out["Acquisition"].unique()
@@ -328,7 +328,7 @@ def test_assign_acquisition_and_run_numbers_settings_splitting():
     df = pd.DataFrame(data)
 
     # Use specific settings fields that include the varying field
-    df_out = dicompare.assign_acquisition_and_run_numbers(
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(
         df.copy(),
         settings_fields=["FlipAngle", "RepetitionTime"]
     )
@@ -357,7 +357,7 @@ def test_assign_acquisition_and_run_numbers_temporal_runs():
         "RepetitionTime": [2000, 2000, 2000, 2000],
     }
     df = pd.DataFrame(data)
-    df_out = dicompare.assign_acquisition_and_run_numbers(
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(
         df.copy(),
         settings_fields=["FlipAngle", "RepetitionTime"]
     )
@@ -386,7 +386,7 @@ def test_assign_acquisition_and_run_numbers_coil_type_splitting():
         "FlipAngle": [15, 15, 15, 15],
     }
     df = pd.DataFrame(data)
-    df_out = dicompare.assign_acquisition_and_run_numbers(
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(
         df.copy(),
         settings_fields=["FlipAngle", "CoilType"]  # Include CoilType in settings
     )
@@ -412,7 +412,7 @@ def test_assign_acquisition_and_run_numbers_missing_protocol():
         # No ProtocolName column - should use SequenceName
     }
     df = pd.DataFrame(data)
-    df_out = dicompare.assign_acquisition_and_run_numbers(df.copy())
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(df.copy())
 
     # Should use SequenceName for acquisition identification
     assert "Acquisition" in df_out.columns
@@ -435,7 +435,7 @@ def test_assign_acquisition_and_run_numbers_custom_fields():
         "CustomField": ["A", "A", "B"],
     }
     df = pd.DataFrame(data)
-    df_out = dicompare.assign_acquisition_and_run_numbers(
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(
         df.copy(),
         settings_fields=["CustomField"]
     )
@@ -467,7 +467,7 @@ def test_assign_acquisition_and_run_numbers_series_multiecho():
     }
     df = pd.DataFrame(data)
 
-    df_out = dicompare.assign_acquisition_and_run_numbers(df.copy())
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(df.copy())
 
     # Should have 1 acquisition and 1 series (EchoTime is parameter variation, not series differentiator)
     unique_acquisitions = df_out["Acquisition"].unique()
@@ -505,7 +505,7 @@ def test_assign_acquisition_and_run_numbers_series_dti():
     }
     df = pd.DataFrame(data)
 
-    df_out = dicompare.assign_acquisition_and_run_numbers(
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(
         df.copy(),
         settings_fields=["RepetitionTime", "EchoTime"]
     )
@@ -542,7 +542,7 @@ def test_assign_acquisition_and_run_numbers_series_single_sequence():
     }
     df = pd.DataFrame(data)
 
-    df_out = dicompare.assign_acquisition_and_run_numbers(df.copy())
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(df.copy())
 
     # Should have 1 acquisition and 1 series (no varying parameters)
     unique_acquisitions = df_out["Acquisition"].unique()
@@ -574,7 +574,7 @@ def test_assign_acquisition_and_run_numbers_series_multiple_acquisitions():
     df = pd.DataFrame(data)
 
     # Use reference fields that exclude series-grouping parameters
-    df_out = dicompare.assign_acquisition_and_run_numbers(
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(
         df.copy(),
         settings_fields=["RepetitionTime"]  # Exclude EchoTime and DiffusionBValue
     )
@@ -614,7 +614,7 @@ def test_assign_acquisition_and_run_numbers_series_with_nans():
     }
     df = pd.DataFrame(data)
     
-    df_out = dicompare.assign_acquisition_and_run_numbers(df.copy())
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(df.copy())
     
     # Should create separate series based on SeriesDescription differences
     unique_series = df_out["Series"].unique()
@@ -635,7 +635,7 @@ def test_assign_acquisition_and_run_numbers_backward_compatibility():
     }
     df = pd.DataFrame(data)
     
-    df_out = dicompare.assign_acquisition_and_run_numbers(df.copy())
+    df_out = dicompare.session.assign_acquisition_and_run_numbers(df.copy())
     
     # Should still have Acquisition and Run columns as before
     assert "Acquisition" in df_out.columns
@@ -652,7 +652,7 @@ def test_assign_acquisition_and_run_numbers_backward_compatibility():
 # ---------- Tests for load_schema ----------
 
 def test_load_schema(json_file):
-    fields, ref_data, validation_rules = dicompare.load_schema(json_file)
+    fields, ref_data, validation_rules = dicompare.io.load_schema(json_file)
     # Expect two fields: one from acquisitions and one from series.
     assert "TestField" in fields
     assert "SeriesField" in fields
@@ -723,7 +723,7 @@ def test_load_schema(tmp_path):
         json.dump(hybrid_schema, f)
     
     # Test loading the hybrid schema
-    fields, schema_data, validation_rules = dicompare.load_schema(str(schema_path))
+    fields, schema_data, validation_rules = dicompare.io.load_schema(str(schema_path))
     
     # Check that all fields are extracted correctly
     assert "EchoTime" in fields
@@ -751,7 +751,7 @@ def test_load_schema(tmp_path):
 def test_load_schema_backward_compatible(json_file):
     """Test that hybrid loader works with old field-only schemas."""
     # Use existing test JSON file which has no rules
-    fields, schema_data, validation_rules = dicompare.load_schema(json_file)
+    fields, schema_data, validation_rules = dicompare.io.load_schema(json_file)
     
     # Should work like the old loader
     assert "TestField" in fields
@@ -774,7 +774,7 @@ def test_load_dicom_session_inside_running_event_loop(tmp_path):
                              metadata_base={'ProtocolName': 'T1'})
 
     async def load_from_coroutine():
-        return dicompare.load_dicom_session(session_dir=str(tmp_path))
+        return dicompare.io.load_dicom_session(session_dir=str(tmp_path))
 
     df = asyncio.run(load_from_coroutine())
     assert len(df) == 2

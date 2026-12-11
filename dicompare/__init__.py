@@ -25,7 +25,7 @@ The command line tool is ``dicompare`` (``dicompare --help``).
 __version__ = "0.0.0"  # Replaced at build time by the publish workflow
 
 from .api import Report, Schema, Session, check, check_acquisition_compliance, lint, load
-from . import fields, library, protocol
+from . import fields, io, library, protocol, schema, session
 from .rules_host import ValidationError, ValidationNotApplicable, ValidationWarning, as_list
 from .schema import get_tag_info
 

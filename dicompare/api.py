@@ -228,7 +228,8 @@ class Schema:
         from .schema import build_schema
 
         data = build_schema(session.frame, fields)
-        data = {"name": name, "description": description, "version": "1.0", **data}
+        data = {**data, "name": name, "description": description or data.get("description", ""),
+                "version": str(data.get("version") or "1.0")}
         from .io import make_json_serializable
 
         return cls(make_json_serializable(data))
