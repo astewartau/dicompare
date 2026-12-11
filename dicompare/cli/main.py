@@ -1,375 +1,297 @@
-#!/usr/bin/env python
+"""The ``dicompare`` command line tool.
 
-import sys
+Exit status: 0 when every check passes, 1 when a check fails, 2 when the
+input cannot be read (no DICOM images, a bad schema, a bad option).
+"""
+
 import argparse
+import concurrent.futures
+import json
 import logging
-import pandas as pd
+import multiprocessing
+import os
+import sys
+from typing import List, Optional
 
-from dicompare.io import load_dicom_session, load_schema, save_schema
-from dicompare.schema import build_schema
-from dicompare.check import check_session, mapping_confidence, save_report, UNMAPPED_STATUS
-from dicompare.session import map_to_json_reference, interactive_mapping_to_json_reference, assign_acquisition_and_run_numbers
+logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
 
-# Set up logging — only show warnings and errors; CLI output uses print()
-logging.basicConfig(level=logging.WARNING, format='%(levelname)s: %(message)s')
-logger = logging.getLogger(__name__)
+EXIT_PASS, EXIT_FAIL, EXIT_INPUT = 0, 1, 2
 
 
-def build_command(args) -> None:
-    """Generate a JSON schema from a DICOM session."""
-    # Read DICOM session
-    session_data = load_dicom_session(
-        session_dir=args.dicoms,
-        show_progress=True
-    )
+class InputError(Exception):
+    """The input cannot be read (exit status 2)."""
 
-    # Generate JSON schema
-    json_schema = build_schema(session_df=session_data)
 
-    # Write JSON to output file
-    save_schema(json_schema, args.schema)
-    print(f"JSON schema saved to {args.schema}")
+def _out(text: str, path: Optional[str]) -> None:
+    if path:
+        with open(path, "w") as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+
+
+def _pairs(items: List[str]):
+    fixed = {}
+    for item in items or []:
+        if "=" not in item:
+            raise InputError(f"--pair takes SCHEMA_ACQUISITION=DATA_ACQUISITION, not {item!r}")
+        a, b = item.split("=", 1)
+        fixed[a] = b or None
+    return fixed
+
+
+def _load(paths):
+    import dicompare as dc
+
+    try:
+        return dc.load(*paths)
+    except (FileNotFoundError, ValueError) as e:
+        raise InputError(str(e))
+
+
+def _schema(s):
+    import dicompare as dc
+
+    try:
+        return dc.Schema.load(s)
+    except (KeyError, FileNotFoundError, ValueError) as e:
+        raise InputError(str(e).strip("'\""))
+    except Exception as e:  # jsonschema.ValidationError and the like
+        raise InputError(f"Invalid schema {s}: {e}")
+
+
+def _render(report, fmt: str, verbose: bool = False) -> str:
+    from dicompare.report import text_report
+
+    if fmt == "json":
+        return report.to_json() + "\n"
+    if fmt == "html":
+        return report.to_html()
+    if fmt == "junit":
+        return report.to_junit()
+    return text_report(report.to_dict(), verbose=verbose)
+
+
+def _status(report, require_all: bool) -> int:
+    if not report.passed:
+        return EXIT_FAIL
+    if require_all and report.counts.get("unmapped", 0):
+        return EXIT_FAIL
+    return EXIT_PASS
+
+
+def _check_one(path: str, schema_data: dict, fixed: dict):
+    """For --each: (path, report dict or None, error or None)."""
+    import dicompare as dc
+
+    try:
+        report = dc.check(dc.load(path), dc.Schema(schema_data), pairing=fixed or None)
+        return path, report.to_dict(), None
+    except Exception as e:  # noqa: BLE001 - reported per session
+        return path, None, f"{type(e).__name__}: {e}"
 
 
 def check_command(args) -> int:
-    """Check a DICOM session against a schema for compliance.
+    import dicompare as dc
 
-    Returns the exit status: 1 if any check fails or a reference acquisition
-    is unmapped, 0 otherwise.
-    """
-    # Load the schema
-    reference_fields, json_schema, validation_rules = load_schema(json_schema_path=args.schema)
+    schema = _schema(args.schema)
+    fixed = _pairs(args.pair)
+    if not args.each:
+        session = _load(args.data)
+        try:
+            report = dc.check(session, schema, pairing=fixed or None)
+        except ValueError as e:
+            raise InputError(str(e))
+        _out(_render(report, args.format, args.verbose), args.output)
+        return _status(report, args.require_all)
 
-    # Load the input session
-    in_session = load_dicom_session(
-        session_dir=args.dicoms,
-    )
-
-    # Assign acquisition and series using canonical process
-    in_session = assign_acquisition_and_run_numbers(in_session)
-
-    # Map automatically first, so the mapping can be shown and adjusted
-    session_map, cost_details = map_to_json_reference(in_session, json_schema, return_costs=True)
-
-    # Display mapping summary with confidence
-    print()
-    print("Acquisition Mapping:")
-    print("-" * 80)
-    print(f"  {'Reference':<35} {'Input':<25} {'Cost':>6}  {'Confidence'}")
-    print("-" * 80)
-    for ref_acq in sorted(session_map.keys()):
-        in_acq = session_map[ref_acq]
-        cost = cost_details['assigned_costs'].get(ref_acq, float('nan'))
-        confidence = mapping_confidence(cost)
-        ref_display = ref_acq[:33] + ".." if len(ref_acq) > 35 else ref_acq
-        in_display = in_acq[:23] + ".." if len(in_acq) > 25 else in_acq
-        print(f"  {ref_display:<35} {in_display:<25} {cost:>6.1f}  {confidence}")
-    # Show unmapped reference acquisitions
-    for ref_acq_name in json_schema["acquisitions"]:
-        if ref_acq_name not in session_map:
-            ref_display = ref_acq_name[:33] + ".." if len(ref_acq_name) > 35 else ref_acq_name
-            print(f"  {ref_display:<35} {'(unmapped)':<25}     --  --")
-    print("-" * 80)
-    print()
-
-    if not args.auto_yes and sys.stdin.isatty():
-        session_map = interactive_mapping_to_json_reference(in_session, json_schema, initial_mapping=session_map)
-
-    # Check compliance for each mapped acquisition
-    results_df = check_session(in_session, json_schema, mapping=session_map)
-    records = results_df.to_dict(orient="records")
-
-    # Group results by reference acquisition, in schema order
-    compliance_summary = [r for r in records if r['status'] != UNMAPPED_STATUS]
-    unmapped_acquisitions = [r['reference_acquisition'] for r in records if r['status'] == UNMAPPED_STATUS]
-    acq_groups = []  # list of (display_name, results)
-    for ref_acq_name in json_schema["acquisitions"]:
-        results = [r for r in compliance_summary if r['reference_acquisition'] == ref_acq_name]
-        if results:
-            display_name = f"{ref_acq_name}  ->  {results[0]['input_acquisition']}"
-            acq_groups.append((display_name, results))
-
-    exit_status = 1 if any(r['status'] == 'error' for r in compliance_summary) or unmapped_acquisitions else 0
-
-    # If no results at all
-    if not compliance_summary and not unmapped_acquisitions:
-        print("Session is fully compliant with the schema model.")
-        return exit_status
-
-    # Print compliance results
-    verbose = getattr(args, 'verbose', False)
-
-    for display_name, results in acq_groups:
-        pass_count = sum(1 for r in results if r.get('status') == 'ok')
-        fail_count = sum(1 for r in results if r.get('status') == 'error')
-        warn_count = sum(1 for r in results if r.get('status') == 'warning')
-        na_count = sum(1 for r in results if r.get('status') == 'na')
-        total = len(results)
-
-        print(f"=== {display_name} ===")
-        parts = [f"{pass_count} passed"]
-        if fail_count: parts.append(f"{fail_count} failed")
-        if warn_count: parts.append(f"{warn_count} warnings")
-        if na_count: parts.append(f"{na_count} n/a")
-        print(f"  {', '.join(parts)} ({total} total)")
-        print()
-
-        for entry in results:
-            status = entry.get('status', '')
-            if not verbose and status == 'ok':
+    # --each: one report per session folder or zip, in parallel
+    status = EXIT_PASS
+    lines = []
+    workers = args.jobs or min(4, os.cpu_count() or 1)
+    # spawn, not fork: the Rust reader's thread pool does not survive a fork
+    ctx = multiprocessing.get_context("spawn")
+    with concurrent.futures.ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as ex:
+        futures = [ex.submit(_check_one, p, schema.data, fixed) for p in args.data]
+        for fut in futures:
+            path, rep, err = fut.result()
+            if err is not None:
+                status = EXIT_INPUT
+                lines.append(json.dumps({"session": path, "error": err}) if args.format == "json"
+                             else f"{path}: ERROR {err}")
                 continue
-
-            field = entry.get('field', '')
-            series = entry.get('series')
-            value = entry.get('value')
-            expected = entry.get('expected')
-            message = entry.get('message', '')
-            rule_name = entry.get('rule_name')
-
-            status_label = {'ok': 'PASS', 'error': 'FAIL', 'warning': 'WARN', 'na': 'N/A'}.get(status, status.upper())
-
-            location = field
-            if series:
-                location = f"{field} [{series}]"
-            if rule_name:
-                location = f"{rule_name}: {field}" if field else rule_name
-
-            if status == 'ok' and value is not None:
-                print(f"  [{status_label}] {location} ({value})")
+            r = dc.Report(rep)
+            st = _status(r, args.require_all)
+            if st and status == EXIT_PASS:
+                status = st
+            if args.format == "json":
+                lines.append(json.dumps({"session": path, **rep}))
             else:
-                print(f"  [{status_label}] {location}")
-            if expected is not None and status != 'ok':
-                print(f"         expected: {expected}")
-            if value is not None and status != 'ok':
-                print(f"         got:      {value}")
-            if message and status != 'ok' and message not in ('Passed.', 'OK'):
-                print(f"         {message}")
-
-        print()
-
-    if unmapped_acquisitions:
-        for acq_name in unmapped_acquisitions:
-            print(f"  [WARN] Acquisition unmapped: '{acq_name}'")
-        print()
-
-    if not verbose:
-        total_pass = sum(1 for r in compliance_summary if r.get('status') == 'ok')
-        total_fail = sum(1 for r in compliance_summary if r.get('status') == 'error')
-        if total_fail == 0 and not unmapped_acquisitions:
-            print("All checks passed.")
-        elif total_fail == 0:
-            print("All compliance checks passed.")
-        else:
-            print(f"Use --verbose to see all {total_pass + total_fail} results including passes.")
-
-    # Save results, including the mapping and unmapped acquisitions, to JSON
-    if args.report:
-        save_report(results_df, args.report)
-        print(f"Compliance report saved to {args.report}")
-
-    return exit_status
+                c = r.counts
+                lines.append(f"{path}: {'PASSED' if st == EXIT_PASS else 'FAILED'} "
+                             f"({c['pass']} pass, {c['warning']} warning, {c['fail']} fail, "
+                             f"{c['na']} n/a, {c['unmapped']} unmapped)")
+    _out("\n".join(lines) + "\n", args.output)
+    return status
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="DICOM compliance validation tool",
-        prog="dicompare"
-    )
-    subparsers = parser.add_subparsers(dest="command", help="Available commands")
+def build_command(args) -> int:
+    import dicompare as dc
 
-    # Build subcommand
-    build_parser = subparsers.add_parser(
-        "build",
-        help="Build a JSON schema from a DICOM session"
-    )
-    build_parser.add_argument(
-        "dicoms",
-        nargs="?",
-        help="Directory containing DICOM files"
-    )
-    build_parser.add_argument(
-        "schema",
-        nargs="?",
-        help="Output path for the JSON schema"
-    )
-    build_parser.add_argument(
-        "--dicoms",
-        dest="dicoms_named",
-        metavar="PATH",
-        help="Directory containing DICOM files"
-    )
-    build_parser.add_argument(
-        "--schema",
-        dest="schema_named",
-        metavar="PATH",
-        help="Output path for the JSON schema"
-    )
-    build_parser.add_argument(
-        "--name-template",
-        default="{ProtocolName}",
-        help="Naming template for acquisitions (default: {ProtocolName})"
-    )
+    session = _load(args.data)
+    fields = [f.strip() for f in args.fields.split(",")] if args.fields else None
+    schema = dc.Schema.from_session(session, name=args.name or "Generated schema", fields=fields)
+    text = schema.to_json() + "\n"
+    _out(text, args.output)
+    if args.output:
+        print(f"Schema with {len(schema.acquisitions)} acquisitions written to {args.output}", file=sys.stderr)
+    return EXIT_PASS
 
-    # Check subcommand
-    check_parser = subparsers.add_parser(
-        "check",
-        help="Check a DICOM session against a schema",
-        description="Check a DICOM session against a schema.",
-        epilog="Exit status is 1 if any check fails or a reference acquisition "
-               "is unmapped, and 0 otherwise (warnings do not fail)."
-    )
-    check_parser.add_argument(
-        "dicoms",
-        nargs="?",
-        help="Directory containing DICOM files to check"
-    )
-    check_parser.add_argument(
-        "schema",
-        nargs="?",
-        help="Path to the JSON schema file"
-    )
-    check_parser.add_argument(
-        "report",
-        nargs="?",
-        help="Output path for the compliance report"
-    )
-    check_parser.add_argument(
-        "--dicoms",
-        dest="dicoms_named",
-        metavar="PATH",
-        help="Directory containing DICOM files to check"
-    )
-    check_parser.add_argument(
-        "--schema",
-        dest="schema_named",
-        metavar="PATH",
-        help="Path to the JSON schema file"
-    )
-    check_parser.add_argument(
-        "--report",
-        dest="report_named",
-        metavar="PATH",
-        help="Output path for the compliance report"
-    )
-    check_parser.add_argument(
-        "--auto-yes", "-y",
-        action="store_true",
-        help="Automatically map acquisitions without prompting"
-    )
-    check_parser.add_argument(
-        "--verbose", "-v",
-        action="store_true",
-        help="Show all results including passes (default: only failures and warnings)"
-    )
 
-    # Match subcommand
-    match_parser = subparsers.add_parser(
-        "match",
-        help="Find best-matching schemas for input DICOM data"
-    )
-    match_parser.add_argument(
-        "dicoms",
-        nargs="?",
-        help="Directory containing DICOM files"
-    )
-    match_parser.add_argument(
-        "--dicoms",
-        dest="dicoms_named",
-        metavar="PATH",
-        help="Directory containing DICOM files"
-    )
-    match_parser.add_argument(
-        "--schemas",
-        nargs="+",
-        metavar="PATH",
-        help="Path(s) to schema files or directories containing schemas"
-    )
-    match_parser.add_argument(
-        "--library",
-        action="store_true",
-        help="Include bundled schema library in search"
-    )
-    match_parser.add_argument(
-        "--report",
-        metavar="PATH",
-        help="Output path for the match report (JSON)"
-    )
-    match_parser.add_argument(
-        "--top",
-        type=int,
-        default=5,
-        metavar="N",
-        help="Number of top matches to show per acquisition (default: 5)"
-    )
+def inspect_command(args) -> int:
+    session = _load(args.data)
+    table = session.table()
+    if args.format == "json":
+        text = table.to_json(orient="records", indent=2) + "\n"
+    elif args.format == "csv":
+        text = table.to_csv(index=False)
+    else:
+        from tabulate import tabulate
 
-    # Lint subcommand
-    lint_parser = subparsers.add_parser(
-        "lint",
-        help="Lint a schema: registry checks, rule structure, and rule test cases"
-    )
-    lint_parser.add_argument(
-        "schema",
-        help="Path to the JSON schema file to lint"
-    )
-    lint_parser.add_argument(
-        "--format",
-        choices=["text", "json", "markdown"],
-        default="text",
-        help="Output format (default: text)"
-    )
+        cols = [c for c in ["Acquisition", "Images", "Series", "SeriesDescription", "ProtocolName",
+                            "EchoTime", "RepetitionTime", "FlipAngle", "SliceThickness"] if c in table.columns]
+        text = tabulate(table[cols].fillna(""), headers="keys", tablefmt="simple", showindex=False) + "\n"
+    _out(text, args.output)
+    return EXIT_PASS
 
-    args = parser.parse_args()
 
-    if not args.command:
-        parser.print_help()
-        sys.exit(1)
+def protocol_command(args) -> int:
+    import dicompare as dc
 
-    # Resolve positional vs named arguments
-    if args.command == "build":
-        args.dicoms = args.dicoms or args.dicoms_named
-        args.schema = args.schema or args.schema_named
+    try:
+        schema = dc.protocol.to_schema(args.file, name=args.name)
+    except (ValueError, FileNotFoundError) as e:
+        raise InputError(str(e))
+    _out(schema.to_json() + "\n", args.output)
+    return EXIT_PASS
 
-        if not args.dicoms or not args.schema:
-            build_parser.error("the following arguments are required: dicoms, schema")
 
-        build_command(args)
+def lint_command(args) -> int:
+    from dicompare.schema import format_findings
+    import dicompare as dc
 
-    elif args.command == "check":
-        args.dicoms = args.dicoms or args.dicoms_named
-        args.schema = args.schema or args.schema_named
-        args.report = args.report or args.report_named
+    try:
+        findings = dc.lint(args.schema)
+    except (KeyError, FileNotFoundError, json.JSONDecodeError) as e:
+        raise InputError(str(e))
+    print(format_findings(findings, args.format))
+    return EXIT_FAIL if any(f.severity == "error" for f in findings) else EXIT_PASS
 
-        if not args.dicoms or not args.schema:
-            check_parser.error("the following arguments are required: dicoms, schema")
 
-        exit_status = check_command(args)
-        if exit_status:
-            sys.exit(exit_status)
+def library_command(args) -> int:
+    import dicompare as dc
 
-    elif args.command == "match":
-        from dicompare.cli.match import match_command
+    entries = dc.library.entries()
+    if args.format == "json":
+        print(json.dumps(entries, indent=2))
+    else:
+        for e in entries:
+            print(f"{e['file']:<45} {e['name']} (version {e['version']}, {e['acquisitions']} acquisitions)")
+    return EXIT_PASS
 
-        args.dicoms = args.dicoms or args.dicoms_named
 
-        if not args.dicoms:
-            match_parser.error("the following arguments are required: dicoms")
+def match_command(args) -> int:
+    import dicompare as dc
 
-        if not args.schemas and not args.library:
-            match_parser.error("at least one of --schemas or --library is required")
+    session = _load(args.data)
+    if args.schemas:
+        schemas = [_schema(p) for p in args.schemas]
+    else:
+        schemas = [dc.library.load(f) for f in dc.library.files()]
+    rows = []
+    for s in schemas:
+        r = dc.check(session, s)
+        decided = [x for x in r.results if x["status"] in ("pass", "warning", "fail")]
+        score = sum(x["status"] == "pass" for x in decided) / len(decided) if decided else 0.0
+        paired = sum(1 for v in r.pairing.values() if v)
+        rows.append((paired / max(1, len(r.pairing)) * score, s, paired, len(r.pairing), score, r.passed))
+    rows.sort(key=lambda x: -x[0])
+    rows = rows[: args.top] if args.top else rows
+    if args.format == "json":
+        print(json.dumps([{"schema": s.name, "version": s.version, "paired": p, "acquisitions": n,
+                           "score": round(sc * 100), "passed": ok} for _, s, p, n, sc, ok in rows], indent=2))
+    else:
+        for _, s, p, n, sc, ok in rows:
+            print(f"{round(sc * 100):>3}%  {p}/{n} acquisitions paired  {'pass' if ok else 'fail'}  {s.name}")
+    return EXIT_PASS
 
-        match_command(args)
 
-    elif args.command == "lint":
-        import json as _json
-        from dicompare.schema.lint import lint_schema, format_findings
+def parser() -> argparse.ArgumentParser:
+    import dicompare
 
-        with open(args.schema) as f:
-            schema_data = _json.load(f)
+    p = argparse.ArgumentParser(prog="dicompare", description=__doc__.splitlines()[0])
+    p.add_argument("--version", action="version", version=f"dicompare {dicompare.__version__}")
+    sub = p.add_subparsers(dest="command", required=True)
 
-        findings = lint_schema(schema_data)
-        print(format_findings(findings, args.format))
-        if any(f.severity == "error" for f in findings):
-            sys.exit(1)
+    c = sub.add_parser("check", help="Check DICOM data against a schema")
+    c.add_argument("data", nargs="+", help="DICOM folders, files or zip archives (one session; with --each, one per session)")
+    c.add_argument("--schema", "-s", required=True, help="schema file or library name")
+    c.add_argument("--pair", action="append", metavar="SCHEMA_ACQ=DATA_ACQ",
+                   help="pair a schema acquisition with a data acquisition (empty to leave it unpaired); repeatable")
+    c.add_argument("--format", "-f", choices=["text", "json", "html", "junit"], default="text")
+    c.add_argument("--output", "-o", help="write the report here instead of to standard output")
+    c.add_argument("--each", action="store_true", help="each DATA is a separate session: one report line per session")
+    c.add_argument("--jobs", "-j", type=int, help="sessions checked at once with --each (default: up to 4)")
+    c.add_argument("--require-all", action="store_true",
+                   help="also fail when a schema acquisition has no matching acquisition in the data")
+    c.add_argument("--verbose", "-v", action="store_true", help="text format: list passing checks too")
+    c.set_defaults(func=check_command)
+
+    b = sub.add_parser("build", help="Build a schema from a reference session")
+    b.add_argument("data", nargs="+", help="DICOM folders, files or zip archives")
+    b.add_argument("--output", "-o", help="schema file to write (default: standard output)")
+    b.add_argument("--name", help="schema name")
+    b.add_argument("--fields", help="comma-separated fields to include (default: the standard set)")
+    b.set_defaults(func=build_command)
+
+    m = sub.add_parser("match", help="Rank schemas by how well DICOM data fits them")
+    m.add_argument("data", nargs="+", help="DICOM folders, files or zip archives")
+    m.add_argument("--schemas", nargs="+", help="schema files (default: the library)")
+    m.add_argument("--top", type=int, help="show the best N")
+    m.add_argument("--format", "-f", choices=["text", "json"], default="text")
+    m.set_defaults(func=match_command)
+
+    i = sub.add_parser("inspect", help="Show the acquisitions in DICOM data")
+    i.add_argument("data", nargs="+", help="DICOM folders, files or zip archives")
+    i.add_argument("--format", "-f", choices=["table", "json", "csv"], default="table")
+    i.add_argument("--output", "-o")
+    i.set_defaults(func=inspect_command)
+
+    pr = sub.add_parser("protocol", help="Read a scanner protocol file as a schema")
+    pr.add_argument("file", help=".pro, .exar1, ExamCard, LxProtocol or protocol printout")
+    pr.add_argument("--output", "-o", help="schema file to write (default: standard output)")
+    pr.add_argument("--name", help="schema name (default: the file name)")
+    pr.set_defaults(func=protocol_command)
+
+    li = sub.add_parser("lint", help="Check a schema: metaschema, best practice, rule test cases")
+    li.add_argument("schema", help="schema file or library name")
+    li.add_argument("--format", "-f", choices=["text", "json"], default="text")
+    li.set_defaults(func=lint_command)
+
+    lb = sub.add_parser("library", help="List the schema library")
+    lb.add_argument("--format", "-f", choices=["text", "json"], default="text")
+    lb.set_defaults(func=library_command)
+    return p
+
+
+def main(argv: Optional[List[str]] = None) -> None:
+    args = parser().parse_args(argv)
+    try:
+        code = args.func(args)
+    except InputError as e:
+        print(f"dicompare: {e}", file=sys.stderr)
+        code = EXIT_INPUT
+    sys.exit(code)
 
 
 if __name__ == "__main__":

@@ -321,89 +321,18 @@ def run_rule_test_case(
     params: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
-    Run a single validation rule against one test case.
+    Run a validation rule on one test case, the way checks run it.
 
-    This uses the SAME execution path as real compliance checking
-    (``create_validation_model_from_rules`` -> ``safe_exec_rule``) and the SAME
-    data representation (list-valued cells become tuples via ``make_hashable``,
-    values grouped into a DataFrame). It exists so the schema builder's
-    "Test function" button exercises a rule exactly as it will run in production,
-    instead of a bespoke, more permissive environment that can mask real bugs
-    (blocked imports, tuple-vs-string list cells, etc.).
-
-    Args:
-        rule: Rule dict with at least ``id``, ``fields`` and ``implementation``
-            (optionally ``name`` / ``description``).
-        test_data: Mapping of field name -> list of per-row cell values. A cell
-            may itself be a list for list-valued fields (e.g. DiffusionBValues).
-            Column lengths may differ; shorter columns are padded with ``None``.
-        acquisition_name: Label used for the synthetic acquisition.
-        params: Optional parameter values overriding the rule's own
-            ``parameters`` (declaration defaults or configured values). Used
-            for per-test-case parameter overrides so a test can prove that a
-            threshold actually moves.
+    The test data (field -> list of per-row values; shorter columns are padded
+    with None, list cells become tuples) is grouped as the core groups an
+    acquisition: one row per distinct combination of the rule's fields, with
+    ``Count`` images each. ``params`` overrides the rule's parameter values.
 
     Returns:
-        Dict with ``result`` ('pass' | 'warning' | 'fail'), ``passed`` (bool),
-        ``message`` (str) and ``status`` (compliance status string).
+        Dict with ``result`` ('pass' | 'warning' | 'fail' | 'na'), ``passed``
+        (bool), ``message`` (str) and ``status`` (ok, warning, error, na).
     """
-    from ..utils import make_hashable
-    from ..validation.core import create_validation_model_from_rules, resolve_rule_params
+    from ..rules_host import run_test_case
 
-    # Rule-level parameters (declaration defaults overlaid by configured
-    # values), overlaid with any per-test-case overrides.
-    resolved_params = resolve_rule_params(rule.get('parameterDefinitions'))
-    resolved_params.update(resolve_rule_params(rule.get('parameters')))
-    if params:
-        resolved_params.update(params)
-
-    norm_rule = {
-        'id': rule.get('id') or 'test_rule',
-        'name': rule.get('name', rule.get('id', 'test_rule')),
-        'description': rule.get('description', ''),
-        'fields': list(rule.get('fields', [])),
-        'optional_fields': list(rule.get('optional_fields', []) or []),
-        'implementation': rule.get('implementation', ''),
-        'parameters': resolved_params,
-    }
-
-    # Determine the number of rows across all provided columns.
-    col_lengths = [len(v) for v in test_data.values() if isinstance(v, list)]
-    n_rows = max(col_lengths) if col_lengths else 1
-
-    rows = []
-    for i in range(n_rows):
-        row = {'Acquisition': acquisition_name}
-        for field, values in test_data.items():
-            if isinstance(values, list):
-                cell = values[i] if i < len(values) else None
-            else:
-                cell = values
-            row[field] = make_hashable(cell)
-        rows.append(row)
-
-    session_df = pd.DataFrame(rows)
-
-    model = create_validation_model_from_rules(acquisition_name, [norm_rule])
-    _success, errors, warnings, passes = model.validate(session_df)
-
-    if errors:
-        return {
-            'result': 'fail',
-            'passed': False,
-            'message': errors[0].get('message', ''),
-            'status': errors[0].get('status', 'error'),
-        }
-    if warnings:
-        return {
-            'result': 'warning',
-            'passed': True,
-            'message': warnings[0].get('message', ''),
-            'status': warnings[0].get('status', 'warning'),
-        }
-    return {
-        'result': 'pass',
-        'passed': True,
-        'message': passes[0].get('message', 'OK') if passes else 'OK',
-        'status': 'ok',
-    }
+    del acquisition_name
+    return run_test_case(rule, test_data, params)

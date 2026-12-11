@@ -340,8 +340,10 @@ def test_nested_frame_sequence_keeps_colliding_values():
     row = rows[0]
     assert row["CodeValue"] == "TOP"
     assert row["DerivationCodeSequence_CodeValue"] == "113041"
-    assert row["CodeMeaning"] == "Apparent Diffusion Coefficient"
-    assert row["ReferencedFrameNumber"] == [1, 2]
+    # code and reference sequences always carry their sequence's name
+    assert row["DerivationCodeSequence_CodeMeaning"] == "Apparent Diffusion Coefficient"
+    assert row["SourceImageSequence_ReferencedFrameNumber"] == [1, 2]
+    assert "CodeMeaning" not in row and "ReferencedFrameNumber" not in row
     assert dcm._load_one_dicom(data, "f.dcm", True)[0] == row
 
 

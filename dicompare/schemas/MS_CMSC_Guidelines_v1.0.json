@@ -1,7 +1,7 @@
 {
   "name": "MS CMSC MRI Guidelines",
   "description": "Standardized MRI protocol for the diagnosis and follow-up of Multiple Sclerosis, based on the 2016 revised recommendations of the Consortium of MS Centers (CMSC) Task Force. Includes protocols for brain MRI (diagnosis/follow-up), PML surveillance, spinal cord, and orbit imaging.",
-  "version": "1.0",
+  "version": "1.1",
   "authors": [
     "Consortium of MS Centers Task Force",
     "A. Traboulsee",
@@ -101,9 +101,10 @@
           "id": "check_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "MS brain imaging requires whole-brain coverage (typically >140mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -113,7 +114,7 @@
                 "SliceThickness": [
                   1.0
                 ],
-                "Count": [
+                "SliceCount": [
                   180
                 ]
               },
@@ -127,7 +128,7 @@
                 "SliceThickness": [
                   1.0
                 ],
-                "Count": [
+                "SliceCount": [
                   120
                 ]
               },
@@ -226,9 +227,10 @@
           "id": "check_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "MS brain imaging requires whole-brain coverage (typically >140mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -238,7 +240,7 @@
                 "SliceThickness": [
                   1.0
                 ],
-                "Count": [
+                "SliceCount": [
                   180
                 ]
               },
@@ -252,7 +254,7 @@
                 "SliceThickness": [
                   1.0
                 ],
-                "Count": [
+                "SliceCount": [
                   120
                 ]
               },

@@ -500,18 +500,29 @@ def _frame_group_item(item, nested):
     return out
 
 
+def _is_code_or_reference_sequence(keyword):
+    """Code sequences (``...CodeSequence``) and image references
+    (``SourceImageSequence``, ``Referenced...Sequence``, ...): their leaves
+    (CodeValue, ReferencedSOPInstanceUID, ...) always get the sequence's
+    name as a prefix."""
+    return (keyword.endswith("CodeSequence") or "Referenced" in keyword
+            or keyword in ("SourceImageSequence", "DerivationImageSequence", "SourceInstanceSequence"))
+
+
 def _add_nested_frame_values(row, nested):
     """
     Add the nested sequences of a frame to its row: each item is flattened as
     in regular files (leaf names), giving one value per leaf name, or a list
     of the items' values when the sequence has several items. The column is
     the leaf name (e.g. DiffusionGradientOrientation), or
-    ``<Sequence>_<leaf>`` (e.g. DerivationCodeSequence_CodeValue) when the
-    row already has that name, so no value is lost.
+    ``<Sequence>_<leaf>`` (e.g. DerivationCodeSequence_CodeValue) for code
+    and reference sequences, and for any leaf whose name the row already
+    has, so no value is lost.
     """
     for keyword, items in nested:
         if not isinstance(items, (list, tuple)):
             continue
+        prefix_all = _is_code_or_reference_sequence(keyword)
         leaves = [
             _reduce_flattened_keys({k: _convert_to_plain_python_types(v) for k, v in _flatten_nested_dict(it).items()})
             for it in items if isinstance(it, dict)
@@ -520,7 +531,7 @@ def _add_nested_frame_values(row, nested):
         for name in names:
             values = [leaf.get(name) for leaf in leaves]
             value = values[0] if len(values) == 1 else values
-            column = name if name not in row else f"{keyword}_{name}"
+            column = f"{keyword}_{name}" if prefix_all or name in row else name
             row[column] = value
 
 

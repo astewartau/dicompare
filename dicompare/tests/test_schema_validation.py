@@ -20,8 +20,8 @@ class TestSchemaValidation:
 
     def test_validate_schema_function_exists(self):
         """Test that validate_schema function is exported."""
-        assert hasattr(dicompare, 'validate_schema')
-        assert callable(dicompare.validate_schema)
+        assert hasattr(dicompare.io, 'validate_schema')
+        assert callable(dicompare.io.validate_schema)
 
     def test_load_schema_validates_by_default(self, tmp_path):
         """Test that load_schema validates schemas by default."""
@@ -36,7 +36,7 @@ class TestSchemaValidation:
             json.dump(invalid_schema, f)
 
         with pytest.raises(ValidationError) as exc_info:
-            dicompare.load_schema(str(schema_path))
+            dicompare.io.load_schema(str(schema_path))
 
         assert "name" in str(exc_info.value.message).lower() or "required" in str(exc_info.value.message).lower()
 
@@ -53,7 +53,7 @@ class TestSchemaValidation:
             json.dump(invalid_schema, f)
 
         # Should not raise when validation is disabled
-        fields, schema_data, rules = dicompare.load_schema(str(schema_path), validate_schema=False)
+        fields, schema_data, rules = dicompare.io.load_schema(str(schema_path), validate_schema=False)
         assert "acquisitions" in schema_data
 
     def test_validate_schema_rejects_invalid_json(self):
@@ -64,7 +64,7 @@ class TestSchemaValidation:
         }
 
         with pytest.raises(ValidationError):
-            dicompare.validate_schema(invalid_schema)
+            dicompare.io.validate_schema(invalid_schema)
 
     def test_validate_schema_rejects_invalid_contains_type(self):
         """Test that validate_schema rejects 'contains' field with boolean instead of string."""
@@ -83,7 +83,7 @@ class TestSchemaValidation:
         }
 
         with pytest.raises(ValidationError) as exc_info:
-            dicompare.validate_schema(invalid_schema)
+            dicompare.io.validate_schema(invalid_schema)
 
         # Error should mention 'contains' and type issue
         error_msg = str(exc_info.value.message).lower()
@@ -106,7 +106,7 @@ class TestSchemaValidation:
         }
 
         with pytest.raises(ValidationError) as exc_info:
-            dicompare.validate_schema(invalid_schema)
+            dicompare.io.validate_schema(invalid_schema)
 
         # Error should mention pattern matching failure
         error_msg = str(exc_info.value.message).lower()
@@ -127,7 +127,7 @@ class TestSchemaValidation:
         }
 
         # Should not raise
-        dicompare.validate_schema(valid_schema)
+        dicompare.io.validate_schema(valid_schema)
 
     def test_validate_schema_accepts_valid_contains_string(self, tmp_path):
         """Test that validate_schema accepts 'contains' field with string value."""
@@ -146,7 +146,7 @@ class TestSchemaValidation:
         }
 
         # Should not raise
-        dicompare.validate_schema(valid_schema)
+        dicompare.io.validate_schema(valid_schema)
 
 
 class TestBuiltInSchemas:
@@ -181,7 +181,7 @@ class TestBuiltInSchemas:
     ] if (Path(__file__).parent.parent / "schemas").exists() else [])
     def test_schema_loads_without_error(self, schema_file):
         """Test that each schema file loads without validation errors."""
-        fields, schema_data, rules = dicompare.load_schema(str(schema_file))
+        fields, schema_data, rules = dicompare.io.load_schema(str(schema_file))
 
         # Basic sanity checks
         assert isinstance(fields, list)
@@ -200,7 +200,7 @@ class TestBuiltInSchemas:
             schema_data = json.load(f)
 
         # Should not raise ValidationError
-        dicompare.validate_schema(schema_data)
+        dicompare.io.validate_schema(schema_data)
 
 
 class TestMetaschemaStructure:
@@ -248,7 +248,7 @@ class TestTagsValidation:
         }
 
         # Should not raise
-        dicompare.validate_schema(valid_schema)
+        dicompare.io.validate_schema(valid_schema)
 
     def test_validate_schema_accepts_multiple_acquisitions_with_tags(self):
         """Test that validate_schema accepts tags on multiple acquisitions."""
@@ -267,7 +267,7 @@ class TestTagsValidation:
         }
 
         # Should not raise
-        dicompare.validate_schema(valid_schema)
+        dicompare.io.validate_schema(valid_schema)
 
     def test_validate_schema_accepts_empty_acquisition_tags_array(self):
         """Test that validate_schema accepts an empty tags array on acquisitions."""
@@ -282,7 +282,7 @@ class TestTagsValidation:
         }
 
         # Should not raise
-        dicompare.validate_schema(valid_schema)
+        dicompare.io.validate_schema(valid_schema)
 
     def test_validate_schema_rejects_non_string_acquisition_tags(self):
         """Test that validate_schema rejects acquisition tags that are not strings."""
@@ -297,7 +297,7 @@ class TestTagsValidation:
         }
 
         with pytest.raises(ValidationError) as exc_info:
-            dicompare.validate_schema(invalid_schema)
+            dicompare.io.validate_schema(invalid_schema)
 
         error_msg = str(exc_info.value.message).lower()
         assert "string" in error_msg or "type" in error_msg
@@ -315,7 +315,7 @@ class TestTagsValidation:
         }
 
         with pytest.raises(ValidationError) as exc_info:
-            dicompare.validate_schema(invalid_schema)
+            dicompare.io.validate_schema(invalid_schema)
 
         error_msg = str(exc_info.value.message).lower()
         assert "array" in error_msg or "type" in error_msg

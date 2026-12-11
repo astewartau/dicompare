@@ -6,7 +6,7 @@ import json
 import tempfile
 import os
 import dicompare
-from dicompare.validation.helpers import ComplianceStatus
+from dicompare.tests.test_helpers import ComplianceStatus
 from dicompare.tests.test_helpers import check_session_compliance
 
 
@@ -125,7 +125,7 @@ if len(value['EchoTime']) > 0:
     
     try:
         # Load hybrid schema
-        reference_fields, schema_data, validation_rules = dicompare.load_schema(schema_path)
+        reference_fields, schema_data, validation_rules = dicompare.io.load_schema(schema_path)
         
         # Verify schema loading worked
         assert len(reference_fields) >= 5  # TR, TE, FA, TaskName, NumberOfVolumes

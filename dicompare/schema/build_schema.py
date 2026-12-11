@@ -9,6 +9,16 @@ import pandas as pd
 from typing import List, Dict, Any
 from ..config import DEFAULT_SETTINGS_FIELDS
 from ..utils import clean_string
+
+
+def acquisition_key(name) -> str:
+    """The schema (and web app) name of an acquisition: cleaned, keeping the
+    ``_N`` that numbers the parts of a split acquisition (``acq-t1_2``)."""
+    name = str(name)
+    base, sep, n = name.rpartition("_")
+    if sep and n.isdigit():
+        return f"{clean_string(base)}_{n}"
+    return clean_string(name)
 from ..session import assign_acquisition_and_run_numbers
 from .tags import get_tag_info
 
@@ -101,7 +111,7 @@ def build_schema(session_df: pd.DataFrame, reference_fields: List[str] = None) -
                 acquisition_entry["series"].append(series_entry)
 
         # Add to JSON schema
-        json_schema["acquisitions"][clean_string(acquisition_name)] = acquisition_entry
+        json_schema["acquisitions"][acquisition_key(acquisition_name)] = acquisition_entry
 
     return json_schema
 

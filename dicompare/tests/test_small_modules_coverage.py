@@ -5,10 +5,8 @@ Covers edge cases / error paths in:
   - dicompare/io/dicom_generator.py
   - dicompare/schema/tags.py
   - dicompare/io/printprot.py
-  - dicompare/validation/compliance.py
   - dicompare/io/special_fields.py
   - dicompare/io/gradients.py
-  - dicompare/validation/helpers.py
   - dicompare/schemas/__init__.py
   - dicompare/schema/build_schema.py
 """
@@ -276,45 +274,9 @@ def test_hemisphere_coverage_too_few_directions():
 
 
 # ---------------------------------------------------------------------------
-# dicompare/validation/helpers.py
+# check_acquisition_compliance (Rust core)
 # ---------------------------------------------------------------------------
-from dicompare.validation.helpers import check_equality, validate_constraint, validate_field_values
-
-
-def test_check_equality_nested_list_numeric_and_string_normalization():
-    """List inputs recurse: numeric strings convert, non-numeric strings normalize."""
-    # Both are lists so we bypass the str-branch and hit normalize_for_comparison.
-    assert check_equality(["42"], [42]) is True          # numeric conversion (line 85)
-    assert check_equality(["Abc"], ["abc"]) is True       # string normalization (line 89)
-
-
-def test_validate_constraint_list_expected_non_list_actual():
-    """Expected is a list but actual is scalar -> constraint fails."""
-    assert validate_constraint(5, expected_value=[5, 6]) is False
-
-
-def test_validate_field_values_whole_list_mismatch():
-    """Multi-element actual_values compared against an expected list that differs."""
-    passed, invalid, message = validate_field_values(
-        "ImageType", ["ORIGINAL", "PRIMARY"], expected_value=["ORIGINAL", "SECONDARY"]
-    )
-    assert passed is False
-    assert "Expected" in message
-
-
-# ---------------------------------------------------------------------------
-# dicompare/validation/compliance.py
-# ---------------------------------------------------------------------------
-from dicompare.validation.compliance import check_acquisition_compliance, _find_column_match
-
-
-def test_find_column_match_normalizations():
-    cols = ["FlipAngle", "EchoTime", "FooBar"]
-    assert _find_column_match("Flip Angle", cols) == "FlipAngle"   # no-space
-    assert _find_column_match("Foo_Bar", cols) == "FooBar"         # no-underscore (line 40)
-    assert _find_column_match("echotime", cols) == "EchoTime"      # case-insensitive
-    assert _find_column_match("flip_angle", cols) == "FlipAngle"   # normalized
-    assert _find_column_match("Missing", cols) is None
+from dicompare.validation import check_acquisition_compliance
 
 
 def test_check_acquisition_compliance_requires_acquisition_column():
@@ -350,7 +312,7 @@ def test_check_acquisition_compliance_series_minmax_constraint_message():
     }
     results = check_acquisition_compliance(df, schema, acquisition_name="A")
     s1 = [r for r in results if r.get("series") == "S1"][0]
-    assert "in [10, 20]" in s1["message"]
+    assert "in [10.0, 20.0]" in s1["message"]
 
 
 def test_check_acquisition_compliance_series_min_only_and_contains_any():
@@ -366,26 +328,10 @@ def test_check_acquisition_compliance_series_min_only_and_contains_any():
     }
     results = check_acquisition_compliance(df, schema, acquisition_name="A")
     msgs = {r.get("series"): r["message"] for r in results if r.get("series")}
-    assert ">= 100" in msgs["MinOnly"]
-    assert "<= -1" in msgs["MaxOnly"]
+    assert ">= 100.0" in msgs["MinOnly"]
+    assert "<= -1.0" in msgs["MaxOnly"]
     assert "contains any of" in msgs["AnyS"]
     assert "contains all of" in msgs["AllOf"]
-
-
-def test_check_acquisition_compliance_validation_model_class_instantiated():
-    """A model passed as a class (not instance) is instantiated (line 302-303)."""
-    from dicompare.validation.core import BaseValidationModel, validator
-
-    class MyModel(BaseValidationModel):
-        @validator(["EchoTime"], rule_name="echo", rule_message="Echo present")
-        def check_echo(cls, value):
-            return value
-
-    df = pd.DataFrame({"Acquisition": ["A"], "EchoTime": [2.46]})
-    results = check_acquisition_compliance(
-        df, {"fields": []}, acquisition_name="A", validation_model=MyModel
-    )
-    assert isinstance(results, list)
 
 
 # ---------------------------------------------------------------------------

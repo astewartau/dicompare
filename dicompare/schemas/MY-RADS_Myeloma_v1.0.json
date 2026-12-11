@@ -1,7 +1,7 @@
 {
   "name": "MY-RADS Myeloma Whole-Body MRI Guidelines",
   "description": "Myeloma Response Assessment and Diagnosis System (MY-RADS) guidelines for whole-body MRI in myeloma as reported in Messiou et al. 2019.\n\nMessiou C, Hillengass J, Delorme S, et al. Guidelines for Acquisition, Interpretation, and Reporting of Whole-Body MRI in Myeloma: Myeloma Response Assessment and Diagnosis System (MY-RADS). Radiology. 2019;291(1):5-13. https://doi.org/10.1148/radiol.2019181949\n\nThe MY-RADS imaging recommendations are designed to promote standardization and diminish variations in the acquisition, interpretation, and reporting of whole-body MRI in myeloma and allow response assessment.\n\n**Protocol Timing:**\n- Core clinical protocol: ~30 minutes\n- Comprehensive protocol: ~45-50 minutes\n\n**Key Rationale:**\n- Wide anatomic coverage (vertex to knees, >100 cm) is essential because **50% of lesions would be missed by imaging the spine alone**\n- Whole-body MRI provides the largest rise in quality-adjusted life years compared with CT or FDG PET/CT\n- Contrast-enhanced imaging is NOT essential for bone marrow disease assessment\n\n**Disease Patterns:**\n- **Normal**: Age-appropriate fatty marrow signal\n- **Focal**: Discrete lesions >5 mm with abnormal signal\n- **Diffuse**: Generalized marrow infiltration (requires trephine confirmation)\n- **Focal-on-diffuse**: Focal lesions superimposed on diffuse background infiltration\n- **Micronodular/Variegated**: Tiny nodular areas (\u22645 mm) with preserved normal marrow between them\n\n**Soft Tissue Disease:**\n- **Paramedullary**: Soft tissue disease in direct continuity with bone marrow disease\n- **Extramedullary**: Soft tissue disease NOT in continuity with bone marrow (e.g., ischiorectal fossa, pancreas)\n\n**ADC Interpretation Thresholds:**\n- Normal bone marrow: <600-700 \u00b5m\u00b2/s\n- Viable tumor: 700-1400 \u00b5m\u00b2/s\n- Treated/necrotic disease: \u22651400 \u00b5m\u00b2/s",
-  "version": "1.0",
+  "version": "1.1",
   "authors": [
     "MY-RADS Consensus Panel",
     "Christina Messiou",
@@ -175,6 +175,102 @@
           ],
           "parameters": {},
           "parameterDefinitions": []
+        },
+        {
+          "id": "validate_wb_coverage_100cm",
+          "name": "Whole-Body Coverage >100cm",
+          "description": "MY-RADS requires coverage from skull vertex to knees (>100 cm). Wide anatomic coverage is essential because 50% of lesions would be missed by imaging the spine alone.",
+          "implementation": "positions = value[\"ImagePositionPatient\"].dropna()\nif len(positions) > 1:\n    z_positions = [p[2] for p in positions if isinstance(p, (list, tuple)) and len(p) >= 3]\n    if z_positions:\n        z_range = abs(max(z_positions) - min(z_positions))\n        if z_range < 500:\n            raise ValidationError(f\"Anatomic coverage only {z_range:.0f} mm. MY-RADS requires vertex to knees (>1000 mm). 50% of lesions would be missed by imaging spine alone.\")\n        elif z_range < 1000:\n            raise ValidationWarning(f\"Anatomic coverage {z_range:.0f} mm. MY-RADS recommends >1000 mm (vertex to knees).\")",
+          "fields": [
+            "ImagePositionPatient"
+          ],
+          "testCases": [
+            {
+              "id": "test_full_coverage",
+              "name": "Full WB coverage",
+              "data": {
+                "ImagePositionPatient": [
+                  [
+                    -200,
+                    -200,
+                    0
+                  ],
+                  [
+                    -200,
+                    -200,
+                    500
+                  ],
+                  [
+                    -200,
+                    -200,
+                    1100
+                  ]
+                ]
+              },
+              "expectedResult": "pass",
+              "description": "110 cm coverage"
+            },
+            {
+              "id": "test_spine_only",
+              "name": "Spine only coverage",
+              "data": {
+                "ImagePositionPatient": [
+                  [
+                    -200,
+                    -200,
+                    0
+                  ],
+                  [
+                    -200,
+                    -200,
+                    400
+                  ]
+                ]
+              },
+              "expectedResult": "fail",
+              "description": "Only 40 cm coverage"
+            }
+          ]
+        },
+        {
+          "id": "validate_contiguous_slices",
+          "name": "Contiguous Slicing",
+          "description": "MY-RADS requires contiguous (no gap) slicing for DWI and whole-body sequences.",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nspacing = value[\"SpacingBetweenSlices\"].dropna()\n\nif len(spacing) > 0:\n    slice_spacing = spacing.iloc[0]\n    gap = slice_spacing - slice_thickness\n    if gap > 0.5:\n        raise ValidationError(f\"Slices should be contiguous. Found gap of {gap:.1f} mm (thickness={slice_thickness}, spacing={slice_spacing})\")",
+          "fields": [
+            "SliceThickness",
+            "SpacingBetweenSlices"
+          ],
+          "testCases": [
+            {
+              "id": "test_contiguous",
+              "name": "Contiguous slices",
+              "data": {
+                "SliceThickness": [
+                  5
+                ],
+                "SpacingBetweenSlices": [
+                  5
+                ]
+              },
+              "expectedResult": "pass",
+              "description": "No gap"
+            },
+            {
+              "id": "test_gap",
+              "name": "Gap between slices",
+              "data": {
+                "SliceThickness": [
+                  5
+                ],
+                "SpacingBetweenSlices": [
+                  7
+                ]
+              },
+              "expectedResult": "fail",
+              "description": "2mm gap"
+            }
+          ]
         }
       ]
     },
@@ -784,6 +880,102 @@
               "description": "Context appended to the warning (e.g. why minimum TE matters for this protocol)"
             }
           ]
+        },
+        {
+          "id": "validate_wb_coverage_100cm",
+          "name": "Whole-Body Coverage >100cm",
+          "description": "MY-RADS requires coverage from skull vertex to knees (>100 cm). Wide anatomic coverage is essential because 50% of lesions would be missed by imaging the spine alone.",
+          "implementation": "positions = value[\"ImagePositionPatient\"].dropna()\nif len(positions) > 1:\n    z_positions = [p[2] for p in positions if isinstance(p, (list, tuple)) and len(p) >= 3]\n    if z_positions:\n        z_range = abs(max(z_positions) - min(z_positions))\n        if z_range < 500:\n            raise ValidationError(f\"Anatomic coverage only {z_range:.0f} mm. MY-RADS requires vertex to knees (>1000 mm). 50% of lesions would be missed by imaging spine alone.\")\n        elif z_range < 1000:\n            raise ValidationWarning(f\"Anatomic coverage {z_range:.0f} mm. MY-RADS recommends >1000 mm (vertex to knees).\")",
+          "fields": [
+            "ImagePositionPatient"
+          ],
+          "testCases": [
+            {
+              "id": "test_full_coverage",
+              "name": "Full WB coverage",
+              "data": {
+                "ImagePositionPatient": [
+                  [
+                    -200,
+                    -200,
+                    0
+                  ],
+                  [
+                    -200,
+                    -200,
+                    500
+                  ],
+                  [
+                    -200,
+                    -200,
+                    1100
+                  ]
+                ]
+              },
+              "expectedResult": "pass",
+              "description": "110 cm coverage"
+            },
+            {
+              "id": "test_spine_only",
+              "name": "Spine only coverage",
+              "data": {
+                "ImagePositionPatient": [
+                  [
+                    -200,
+                    -200,
+                    0
+                  ],
+                  [
+                    -200,
+                    -200,
+                    400
+                  ]
+                ]
+              },
+              "expectedResult": "fail",
+              "description": "Only 40 cm coverage"
+            }
+          ]
+        },
+        {
+          "id": "validate_contiguous_slices",
+          "name": "Contiguous Slicing",
+          "description": "MY-RADS requires contiguous (no gap) slicing for DWI and whole-body sequences.",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nspacing = value[\"SpacingBetweenSlices\"].dropna()\n\nif len(spacing) > 0:\n    slice_spacing = spacing.iloc[0]\n    gap = slice_spacing - slice_thickness\n    if gap > 0.5:\n        raise ValidationError(f\"Slices should be contiguous. Found gap of {gap:.1f} mm (thickness={slice_thickness}, spacing={slice_spacing})\")",
+          "fields": [
+            "SliceThickness",
+            "SpacingBetweenSlices"
+          ],
+          "testCases": [
+            {
+              "id": "test_contiguous",
+              "name": "Contiguous slices",
+              "data": {
+                "SliceThickness": [
+                  5
+                ],
+                "SpacingBetweenSlices": [
+                  5
+                ]
+              },
+              "expectedResult": "pass",
+              "description": "No gap"
+            },
+            {
+              "id": "test_gap",
+              "name": "Gap between slices",
+              "data": {
+                "SliceThickness": [
+                  5
+                ],
+                "SpacingBetweenSlices": [
+                  7
+                ]
+              },
+              "expectedResult": "fail",
+              "description": "2mm gap"
+            }
+          ]
         }
       ]
     },
@@ -826,7 +1018,104 @@
         }
       ],
       "series": [],
-      "rules": []
+      "rules": [
+        {
+          "id": "validate_wb_coverage_100cm",
+          "name": "Whole-Body Coverage >100cm",
+          "description": "MY-RADS requires coverage from skull vertex to knees (>100 cm). Wide anatomic coverage is essential because 50% of lesions would be missed by imaging the spine alone.",
+          "implementation": "positions = value[\"ImagePositionPatient\"].dropna()\nif len(positions) > 1:\n    z_positions = [p[2] for p in positions if isinstance(p, (list, tuple)) and len(p) >= 3]\n    if z_positions:\n        z_range = abs(max(z_positions) - min(z_positions))\n        if z_range < 500:\n            raise ValidationError(f\"Anatomic coverage only {z_range:.0f} mm. MY-RADS requires vertex to knees (>1000 mm). 50% of lesions would be missed by imaging spine alone.\")\n        elif z_range < 1000:\n            raise ValidationWarning(f\"Anatomic coverage {z_range:.0f} mm. MY-RADS recommends >1000 mm (vertex to knees).\")",
+          "fields": [
+            "ImagePositionPatient"
+          ],
+          "testCases": [
+            {
+              "id": "test_full_coverage",
+              "name": "Full WB coverage",
+              "data": {
+                "ImagePositionPatient": [
+                  [
+                    -200,
+                    -200,
+                    0
+                  ],
+                  [
+                    -200,
+                    -200,
+                    500
+                  ],
+                  [
+                    -200,
+                    -200,
+                    1100
+                  ]
+                ]
+              },
+              "expectedResult": "pass",
+              "description": "110 cm coverage"
+            },
+            {
+              "id": "test_spine_only",
+              "name": "Spine only coverage",
+              "data": {
+                "ImagePositionPatient": [
+                  [
+                    -200,
+                    -200,
+                    0
+                  ],
+                  [
+                    -200,
+                    -200,
+                    400
+                  ]
+                ]
+              },
+              "expectedResult": "fail",
+              "description": "Only 40 cm coverage"
+            }
+          ]
+        },
+        {
+          "id": "validate_contiguous_slices",
+          "name": "Contiguous Slicing",
+          "description": "MY-RADS requires contiguous (no gap) slicing for DWI and whole-body sequences.",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nspacing = value[\"SpacingBetweenSlices\"].dropna()\n\nif len(spacing) > 0:\n    slice_spacing = spacing.iloc[0]\n    gap = slice_spacing - slice_thickness\n    if gap > 0.5:\n        raise ValidationError(f\"Slices should be contiguous. Found gap of {gap:.1f} mm (thickness={slice_thickness}, spacing={slice_spacing})\")",
+          "fields": [
+            "SliceThickness",
+            "SpacingBetweenSlices"
+          ],
+          "testCases": [
+            {
+              "id": "test_contiguous",
+              "name": "Contiguous slices",
+              "data": {
+                "SliceThickness": [
+                  5
+                ],
+                "SpacingBetweenSlices": [
+                  5
+                ]
+              },
+              "expectedResult": "pass",
+              "description": "No gap"
+            },
+            {
+              "id": "test_gap",
+              "name": "Gap between slices",
+              "data": {
+                "SliceThickness": [
+                  5
+                ],
+                "SpacingBetweenSlices": [
+                  7
+                ]
+              },
+              "expectedResult": "fail",
+              "description": "2mm gap"
+            }
+          ]
+        }
+      ]
     },
     "Regional Assessment": {
       "description": "Regional dedicated imaging for symptomatic or specific sites",
@@ -919,102 +1208,6 @@
           },
           "expectedResult": "warning",
           "description": "Body coil not recommended"
-        }
-      ]
-    },
-    {
-      "id": "validate_wb_coverage_100cm",
-      "name": "Whole-Body Coverage >100cm",
-      "description": "MY-RADS requires coverage from skull vertex to knees (>100 cm). Wide anatomic coverage is essential because 50% of lesions would be missed by imaging the spine alone.",
-      "implementation": "positions = value[\"ImagePositionPatient\"].dropna()\nif len(positions) > 1:\n    z_positions = [p[2] for p in positions if isinstance(p, (list, tuple)) and len(p) >= 3]\n    if z_positions:\n        z_range = abs(max(z_positions) - min(z_positions))\n        if z_range < 500:\n            raise ValidationError(f\"Anatomic coverage only {z_range:.0f} mm. MY-RADS requires vertex to knees (>1000 mm). 50% of lesions would be missed by imaging spine alone.\")\n        elif z_range < 1000:\n            raise ValidationWarning(f\"Anatomic coverage {z_range:.0f} mm. MY-RADS recommends >1000 mm (vertex to knees).\")",
-      "fields": [
-        "ImagePositionPatient"
-      ],
-      "testCases": [
-        {
-          "id": "test_full_coverage",
-          "name": "Full WB coverage",
-          "data": {
-            "ImagePositionPatient": [
-              [
-                -200,
-                -200,
-                0
-              ],
-              [
-                -200,
-                -200,
-                500
-              ],
-              [
-                -200,
-                -200,
-                1100
-              ]
-            ]
-          },
-          "expectedResult": "pass",
-          "description": "110 cm coverage"
-        },
-        {
-          "id": "test_spine_only",
-          "name": "Spine only coverage",
-          "data": {
-            "ImagePositionPatient": [
-              [
-                -200,
-                -200,
-                0
-              ],
-              [
-                -200,
-                -200,
-                400
-              ]
-            ]
-          },
-          "expectedResult": "fail",
-          "description": "Only 40 cm coverage"
-        }
-      ]
-    },
-    {
-      "id": "validate_contiguous_slices",
-      "name": "Contiguous Slicing",
-      "description": "MY-RADS requires contiguous (no gap) slicing for DWI and whole-body sequences.",
-      "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nspacing = value[\"SpacingBetweenSlices\"].dropna()\n\nif len(spacing) > 0:\n    slice_spacing = spacing.iloc[0]\n    gap = slice_spacing - slice_thickness\n    if gap > 0.5:\n        raise ValidationError(f\"Slices should be contiguous. Found gap of {gap:.1f} mm (thickness={slice_thickness}, spacing={slice_spacing})\")",
-      "fields": [
-        "SliceThickness",
-        "SpacingBetweenSlices"
-      ],
-      "testCases": [
-        {
-          "id": "test_contiguous",
-          "name": "Contiguous slices",
-          "data": {
-            "SliceThickness": [
-              5
-            ],
-            "SpacingBetweenSlices": [
-              5
-            ]
-          },
-          "expectedResult": "pass",
-          "description": "No gap"
-        },
-        {
-          "id": "test_gap",
-          "name": "Gap between slices",
-          "data": {
-            "SliceThickness": [
-              5
-            ],
-            "SpacingBetweenSlices": [
-              7
-            ]
-          },
-          "expectedResult": "fail",
-          "description": "2mm gap"
         }
       ]
     }

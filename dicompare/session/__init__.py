@@ -1,24 +1,7 @@
 """
-Session module for dicompare.
-
-This module provides session analysis utilities including acquisition identification,
-run assignment, and mapping between sessions.
+Grouping a session's images into acquisitions, series and runs.
 """
 
-from .acquisition import (
-    assign_acquisition_and_run_numbers
-)
+from .acquisition import assign_acquisition_and_run_numbers
 
-from .mapping import (
-    map_to_json_reference,
-    interactive_mapping_to_json_reference
-)
-
-__all__ = [
-    # Acquisition identification
-    'assign_acquisition_and_run_numbers',
-
-    # Session mapping
-    'map_to_json_reference',
-    'interactive_mapping_to_json_reference'
-]
+__all__ = ["assign_acquisition_and_run_numbers"]

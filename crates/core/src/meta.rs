@@ -294,9 +294,18 @@ fn raw_item_dict(ctx: Ctx, nested: &mut Vec<(String, V)>) -> R<Row> {
 /// regular files; a value per leaf name (a list when the sequence has several
 /// items), under the leaf name, or `<Sequence>_<leaf>` when the row already
 /// has that name.
+/// Code sequences and image references: their leaves always get the
+/// sequence's name as a prefix (`_is_code_or_reference_sequence`).
+fn is_code_or_reference_sequence(kw: &str) -> bool {
+    kw.ends_with("CodeSequence")
+        || kw.contains("Referenced")
+        || matches!(kw, "SourceImageSequence" | "DerivationImageSequence" | "SourceInstanceSequence")
+}
+
 fn add_nested(row: &mut Row, nested: &[(String, V)]) -> R<()> {
     for (kw, items) in nested {
         let V::List(items) = items else { continue };
+        let prefix_all = is_code_or_reference_sequence(kw);
         let mut leaves = Vec::new();
         for it in items {
             if let V::Dict(d) = it {
@@ -314,7 +323,7 @@ fn add_nested(row: &mut Row, nested: &[(String, V)]) -> R<()> {
         for name in names {
             let mut values: Vec<V> = leaves.iter().map(|l| l.get(&name).cloned().unwrap_or(V::None)).collect();
             let value = if values.len() == 1 { values.pop().unwrap() } else { V::List(values) };
-            let column = if row.contains_key(&name) { format!("{kw}_{name}") } else { name };
+            let column = if prefix_all || row.contains_key(&name) { format!("{kw}_{name}") } else { name };
             set(row, &column, value);
         }
     }

@@ -15,7 +15,7 @@ import dicompare
 from dicompare.schemas import get_bundled_schema_path
 from dicompare.tests.test_dicom_factory import create_test_dicom_series, create_multi_echo_series
 from dicompare.validation import check_acquisition_compliance
-from dicompare.validation.helpers import ComplianceStatus
+from dicompare.tests.test_helpers import ComplianceStatus
 from dicompare.tests.test_helpers import check_session_compliance
 
 
@@ -26,7 +26,7 @@ class TestQSMConsensusGuidelines:
     def qsm_schema(self):
         """Load QSM Consensus Guidelines schema."""
         schema_path = str(get_bundled_schema_path("QSM_Consensus_Guidelines_v1.0.json"))
-        fields, schema, validation_rules = dicompare.load_schema(schema_path)
+        fields, schema, validation_rules = dicompare.io.load_schema(schema_path)
         return fields, schema, validation_rules
 
     @pytest.fixture
@@ -75,8 +75,8 @@ class TestQSMConsensusGuidelines:
             all_paths.extend(phase_paths)
 
         # Load session and assign acquisition numbers
-        session_df = dicompare.load_dicom_session(str(tmp_path), show_progress=False)
-        session_df = dicompare.assign_acquisition_and_run_numbers(
+        session_df = dicompare.io.load_dicom_session(str(tmp_path), show_progress=False)
+        session_df = dicompare.session.assign_acquisition_and_run_numbers(
             session_df,
             settings_fields=[]
         )
@@ -102,8 +102,8 @@ class TestQSMConsensusGuidelines:
             str(tmp_path), "QSM_single", num_slices=3, metadata_base=metadata
         )
 
-        session_df = dicompare.load_dicom_session(str(tmp_path), show_progress=False)
-        session_df = dicompare.assign_acquisition_and_run_numbers(
+        session_df = dicompare.io.load_dicom_session(str(tmp_path), show_progress=False)
+        session_df = dicompare.session.assign_acquisition_and_run_numbers(
             session_df,
             settings_fields=[]
         )
@@ -137,8 +137,8 @@ class TestQSMConsensusGuidelines:
             )
             all_paths.extend(paths)
 
-        session_df = dicompare.load_dicom_session(str(tmp_path), show_progress=False)
-        session_df = dicompare.assign_acquisition_and_run_numbers(
+        session_df = dicompare.io.load_dicom_session(str(tmp_path), show_progress=False)
+        session_df = dicompare.session.assign_acquisition_and_run_numbers(
             session_df,
             settings_fields=[]
         )
@@ -172,7 +172,7 @@ class TestQSMConsensusGuidelines:
         session_map = {self.QSM_ACQ_NAME: actual_acq_name}
 
         # Use check_session_compliance with rules
-        _, schema_data, validation_rules = dicompare.load_schema(
+        _, schema_data, validation_rules = dicompare.io.load_schema(
             str(get_bundled_schema_path("QSM_Consensus_Guidelines_v1.0.json"))
         )
 
@@ -193,7 +193,7 @@ class TestQSMConsensusGuidelines:
 
     def test_single_echo_qsm_fails(self, qsm_schema, invalid_qsm_single_echo):
         """Test that single-echo QSM fails validation."""
-        _, schema_data, validation_rules = dicompare.load_schema(
+        _, schema_data, validation_rules = dicompare.io.load_schema(
             str(get_bundled_schema_path("QSM_Consensus_Guidelines_v1.0.json"))
         )
 
@@ -222,7 +222,7 @@ class TestQSMConsensusGuidelines:
 
     def test_2d_qsm_fails(self, qsm_schema, invalid_qsm_2d):
         """Test that 2D QSM acquisition fails validation."""
-        _, schema_data, validation_rules = dicompare.load_schema(
+        _, schema_data, validation_rules = dicompare.io.load_schema(
             str(get_bundled_schema_path("QSM_Consensus_Guidelines_v1.0.json"))
         )
 
@@ -259,7 +259,7 @@ class TestUKBiobankSchema:
     def ukb_schema(self):
         """Load UK Biobank schema."""
         schema_path = str(get_bundled_schema_path("UK_Biobank_v1.0.json"))
-        fields, schema, validation_rules = dicompare.load_schema(schema_path)
+        fields, schema, validation_rules = dicompare.io.load_schema(schema_path)
         return fields, schema, validation_rules
 
     @pytest.fixture
@@ -293,8 +293,8 @@ class TestUKBiobankSchema:
             metadata_base=metadata
         )
 
-        session_df = dicompare.load_dicom_session(str(tmp_path), show_progress=False)
-        session_df = dicompare.assign_acquisition_and_run_numbers(
+        session_df = dicompare.io.load_dicom_session(str(tmp_path), show_progress=False)
+        session_df = dicompare.session.assign_acquisition_and_run_numbers(
             session_df,
             settings_fields=[]
         )
@@ -361,8 +361,8 @@ class TestUKBiobankSchema:
             varying_fields=varying_fields
         )
 
-        session_df = dicompare.load_dicom_session(str(tmp_path), show_progress=False)
-        session_df = dicompare.assign_acquisition_and_run_numbers(
+        session_df = dicompare.io.load_dicom_session(str(tmp_path), show_progress=False)
+        session_df = dicompare.session.assign_acquisition_and_run_numbers(
             session_df,
             settings_fields=[]
         )
@@ -428,7 +428,7 @@ class TestUKBiobankSchema:
 
     def test_dwi_session_with_rules(self, ukb_schema, valid_dwi_session):
         """Test that diffusion session validates with embedded Python rules."""
-        _, schema_data, validation_rules = dicompare.load_schema(
+        _, schema_data, validation_rules = dicompare.io.load_schema(
             str(get_bundled_schema_path("UK_Biobank_v1.0.json"))
         )
 
@@ -471,8 +471,8 @@ class TestSchemaFeatures:
             str(tmp_path), "test", num_slices=2, metadata_base=metadata
         )
 
-        session_df = dicompare.load_dicom_session(str(tmp_path), show_progress=False)
-        session_df = dicompare.assign_acquisition_and_run_numbers(
+        session_df = dicompare.io.load_dicom_session(str(tmp_path), show_progress=False)
+        session_df = dicompare.session.assign_acquisition_and_run_numbers(
             session_df,
             settings_fields=[]
         )
@@ -512,8 +512,8 @@ class TestSchemaFeatures:
             str(tmp_path), "test", num_slices=2, metadata_base=metadata
         )
 
-        session_df = dicompare.load_dicom_session(str(tmp_path), show_progress=False)
-        session_df = dicompare.assign_acquisition_and_run_numbers(
+        session_df = dicompare.io.load_dicom_session(str(tmp_path), show_progress=False)
+        session_df = dicompare.session.assign_acquisition_and_run_numbers(
             session_df,
             settings_fields=[]
         )
@@ -567,8 +567,8 @@ class TestSchemaFeatures:
             metadata_base=metadata_series2
         )
 
-        session_df = dicompare.load_dicom_session(str(tmp_path), show_progress=False)
-        session_df = dicompare.assign_acquisition_and_run_numbers(
+        session_df = dicompare.io.load_dicom_session(str(tmp_path), show_progress=False)
+        session_df = dicompare.session.assign_acquisition_and_run_numbers(
             session_df,
             settings_fields=[]
         )

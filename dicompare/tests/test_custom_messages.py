@@ -7,45 +7,34 @@ message. This works for legacy, graded, and series fields, across all types.
 
 import pandas as pd
 
-from dicompare.validation.helpers import (
-    apply_message_template,
-    custom_message_for_status,
-)
 from dicompare.tests.test_helpers import check_session_compliance
 
 
-class TestApplyMessageTemplate:
+def _message(template, values):
+    """The message of a failing field whose errorMessage is ``template``."""
+    from dicompare.validation import check_acquisition_compliance
+
+    df = pd.DataFrame({"Acquisition": ["A"] * len(values), "F": values})
+    rec = check_acquisition_compliance(df, {"fields": [{"field": "F", "value": -1, "errorMessage": template}]},
+                                       acquisition_name="A")[0]
+    return rec["message"]
+
+
+class TestMessageTemplate:
     def test_substitutes_value_placeholder(self):
-        assert apply_message_template("%V T is too high", [3]) == "3 T is too high"
+        assert _message("%V T is too high", [3]) == "3 T is too high"
 
     def test_joins_multiple_values(self):
-        assert apply_message_template("got %V", [1, 2, 3]) == "got 1, 2, 3"
+        assert _message("got %V", [1, 2, 3]) == "got 1, 2, 3"
 
     def test_escaped_percent_is_literal(self):
-        assert apply_message_template("%V%% off", [50]) == "50% off"
+        assert _message("%V%% off", [50]) == "50% off"
 
     def test_no_placeholder_is_unchanged(self):
-        assert apply_message_template("plain text", [9]) == "plain text"
+        assert _message("plain text", [9]) == "plain text"
 
-    def test_empty_template_passthrough(self):
-        assert apply_message_template("", [1]) == ""
-
-
-class TestCustomMessageForStatus:
-    fdef = {"errorMessage": "bad %V", "warningMessage": "hmm %V"}
-
-    def test_error_selects_error_message(self):
-        assert custom_message_for_status(self.fdef, "error", [5]) == "bad 5"
-
-    def test_warning_selects_warning_message(self):
-        assert custom_message_for_status(self.fdef, "warning", [5]) == "hmm 5"
-
-    def test_missing_message_returns_none(self):
-        assert custom_message_for_status({"errorMessage": "x"}, "warning", [1]) is None
-        assert custom_message_for_status({}, "error", [1]) is None
-
-    def test_ok_status_never_has_custom_message(self):
-        assert custom_message_for_status(self.fdef, "ok", [1]) is None
+    def test_empty_template_keeps_generated_message(self):
+        assert _message("", [1]) == "Expected -1.0 but got 1"
 
 
 def _acq(field_defs, df):

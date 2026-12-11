@@ -1,7 +1,7 @@
 {
   "name": "ASL Clinical Guidelines",
   "description": "Arterial Spin Labeling (ASL) MRI acquisition guidelines based on the ISMRM Perfusion Study Group clinical recommendations (2022), building on the 2015 ASL consensus paper. This schema validates standard DICOM fields (resolution, slice thickness, acquisition type). Note: Key ASL parameters like labeling duration, post-labeling delay, and labeling type are often stored in vendor-specific private tags and cannot be reliably validated across all scanners.",
-  "version": "1.0",
+  "version": "1.1",
   "authors": [
     "ISMRM Perfusion Study Group",
     "Ashley Stewart"
@@ -62,7 +62,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "PostLabelDelay",
@@ -70,7 +71,8 @@
           "value": 2.0,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -78,7 +80,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -86,7 +89,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -95,9 +99,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -107,7 +112,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -121,7 +126,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -399,7 +404,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "PostLabelDelay",
@@ -407,7 +413,8 @@
           "value": 2.0,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -415,7 +422,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -423,7 +431,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -432,9 +441,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -444,7 +454,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -458,7 +468,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -738,7 +748,8 @@
           "value": 3.0,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -746,14 +757,16 @@
           "value": 3.0,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "ArterialSpinLabelingType",
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -761,7 +774,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -770,9 +784,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -782,7 +797,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -796,7 +811,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -1074,7 +1089,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "PostLabelDelay",
@@ -1082,7 +1098,8 @@
           "value": 2.0,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -1090,7 +1107,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -1098,7 +1116,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -1107,9 +1126,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -1119,7 +1139,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -1133,7 +1153,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -1411,7 +1431,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "PostLabelDelay",
@@ -1419,7 +1440,8 @@
           "value": 2.0,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -1427,7 +1449,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -1435,7 +1458,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -1444,9 +1468,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -1456,7 +1481,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -1470,7 +1495,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -1729,7 +1754,8 @@
           "value": 2.5,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "PixelSpacing",
@@ -1757,7 +1783,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -1765,7 +1792,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -1773,7 +1801,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -1782,9 +1811,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -1794,7 +1824,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -1808,7 +1838,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -2086,7 +2116,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "PostLabelDelay",
@@ -2094,7 +2125,8 @@
           "value": 2.0,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -2102,7 +2134,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -2110,7 +2143,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -2119,9 +2153,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -2131,7 +2166,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -2145,7 +2180,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -2422,7 +2457,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "PostLabelDelay",
@@ -2430,7 +2466,8 @@
           "value": 2.0,
           "tolerance": 0.5,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -2438,7 +2475,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -2446,7 +2484,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -2455,9 +2494,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -2467,7 +2507,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -2481,7 +2521,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -2740,7 +2780,8 @@
           "value": 1.5,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "MRAcquisitionType",
@@ -2764,7 +2805,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -2772,7 +2814,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -2780,7 +2823,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -2789,9 +2833,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -2801,7 +2846,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -2815,7 +2860,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
@@ -3074,7 +3119,8 @@
           "value": 1.5,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "MRAcquisitionType",
@@ -3098,7 +3144,8 @@
           "tag": "derived",
           "value": "PCASL",
           "vr": "CS",
-          "dataType": "string"
+          "dataType": "string",
+          "optional": true
         },
         {
           "field": "LabelingDuration",
@@ -3106,7 +3153,8 @@
           "value": 1.8,
           "tolerance": 0.3,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         },
         {
           "field": "LabelOffset",
@@ -3114,7 +3162,8 @@
           "value": -85,
           "tolerance": 25,
           "vr": "DS",
-          "dataType": "number"
+          "dataType": "number",
+          "optional": true
         }
       ],
       "series": [],
@@ -3123,9 +3172,10 @@
           "id": "validate_whole_brain_coverage",
           "name": "Whole Brain Coverage",
           "description": "ASL should have whole-brain coverage (typically >100mm in z-direction).",
-          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"Count\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
+          "implementation": "slice_thickness = value[\"SliceThickness\"].iloc[0]\nnum_slices = value[\"SliceCount\"].iloc[0]\ncoverage = slice_thickness * num_slices\nmin_cov = params.get(\"min_coverage_mm\")\nif min_cov is not None and coverage < min_cov:\n    raise ValidationWarning(f\"Brain coverage ({coverage:.0f} mm) is below {min_cov} mm and may be insufficient for whole-brain imaging.\")\n",
           "fields": [
-            "SliceThickness"
+            "SliceThickness",
+            "SliceCount"
           ],
           "testCases": [
             {
@@ -3135,7 +3185,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   30
                 ]
               },
@@ -3149,7 +3199,7 @@
                 "SliceThickness": [
                   4
                 ],
-                "Count": [
+                "SliceCount": [
                   20
                 ]
               },
