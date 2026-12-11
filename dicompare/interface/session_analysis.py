@@ -382,9 +382,6 @@ def _analyze_for_ui_native(dicom_files) -> Optional[List[Dict[str, Any]]]:
         return None
     contents = [c if isinstance(c, bytes) else bytes(c) for c in contents]
     loaded = nat.load_session_bytes(keys, contents)
-    if loaded.fallback:
-        _count_fallback("a file is read by the Python reader")
-        return None
     if len(loaded) == 0:
         return None
     for key, reason in loaded.skipped:

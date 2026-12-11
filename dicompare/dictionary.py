@@ -2,14 +2,16 @@
 DICOM data dictionary lookups: pydicom 2.4's dictionaries, as built into
 dicompare's compiled core (generated from pydicom by
 ``scripts/gen_dicom_dict.py``), so looking up a tag or keyword does not need
-pydicom. Without the compiled core (or with ``DICOMPARE_NO_NATIVE=1``) the
-same functions use pydicom.
+pydicom. Without the compiled core (the pure-Python wheel that Pyodide
+installs) the same functions read the dictionary files the core is built
+from (``crates/core/data``, copied into the wheel as ``dicompare/_data``).
 
 The functions behave as ``pydicom.datadict``'s do, including the exceptions
 for unknown or invalid tags.
 """
 
-from typing import Any, Optional, Tuple
+import os
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 __all__ = [
     "native",
@@ -19,6 +21,7 @@ __all__ = [
     "dictionary_description",
     "keyword_for_tag",
     "tag_for_keyword",
+    "dictionary_items",
 ]
 
 _checked = None
@@ -32,6 +35,51 @@ def native():
 
         _checked = _native if _native is not None and hasattr(_native, "tag_info") else False
     return _checked or None
+
+
+_tables = None
+
+
+def _data_file(name: str) -> str:
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, "_data", name),
+                 os.path.join(os.path.dirname(here), "crates", "core", "data", name)):
+        if os.path.exists(path):
+            return path
+    raise ImportError(f"dicompare's DICOM dictionary file {name} is missing from this installation")
+
+
+def _python_tables():
+    """(public, repeaters, keywords): the dictionary files read into dicts as
+    pydicom holds them. public: tag -> entry in tag order; repeaters: (mask
+    value, mask, entry) in pydicom's order; keywords: keyword -> tag (the last
+    tag wins, as in pydicom's keyword_dict)."""
+    global _tables
+    if _tables is None:
+        public: Dict[int, Tuple[str, str, str, str, str]] = {}
+        repeaters: List[Tuple[int, int, Tuple[str, str, str, str, str]]] = []
+        for name in ("public.txt", "repeaters.txt"):
+            with open(_data_file(name), encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("#") or not line.strip():
+                        continue
+                    tag, vr, kw, vm, ret, desc = line.rstrip("\n").split("\t")
+                    entry = (vr, vm, desc, ret, kw)
+                    if name == "public.txt":
+                        public[int(tag, 16)] = entry
+                    else:
+                        value = int(tag.replace("x", "0"), 16)
+                        mask = int("".join("0" if c == "x" else "F" for c in tag), 16)
+                        repeaters.append((value, mask, entry))
+        keywords = {entry[4]: tag for tag, entry in public.items()}
+        _tables = (public, repeaters, keywords)
+    return _tables
+
+
+def dictionary_items() -> Iterator[Tuple[int, Tuple[str, str, str, str, str]]]:
+    """(tag, (VR, VM, name, retired, keyword)) of the public dictionary, in
+    tag order (pydicom's DicomDictionary)."""
+    return iter(_python_tables()[0].items())
 
 
 def _tag(tag: Any) -> int:
@@ -59,12 +107,14 @@ def get_entry(tag: Any) -> Tuple[str, str, str, str, str]:
     """(VR, VM, name, retired, keyword) of a tag: the public dictionary, then
     the repeating groups. KeyError when the dictionary does not have it."""
     nat = native()
-    if nat is None:
-        from pydicom.datadict import get_entry as _get_entry
-
-        return _get_entry(tag)
     t = _tag(tag)
-    entry = nat.dictionary_entry(t)
+    if nat is None:
+        public, repeaters, _ = _python_tables()
+        entry = public.get(t)
+        if entry is None:
+            entry = next((e for value, mask, e in repeaters if t & mask == value), None)
+    else:
+        entry = nat.dictionary_entry(t)
     if entry is None:
         raise KeyError(f"Tag ({t >> 16:04X}, {t & 0xFFFF:04X}) not found in DICOM dictionary")
     return entry
@@ -93,7 +143,5 @@ def keyword_for_tag(tag: Any) -> str:
 def tag_for_keyword(keyword: str) -> Optional[int]:
     nat = native()
     if nat is None:
-        from pydicom.datadict import tag_for_keyword as _tag_for_keyword
-
-        return _tag_for_keyword(keyword)
+        return _python_tables()[2].get(keyword)
     return nat.tag_for_keyword(keyword)

@@ -29,8 +29,7 @@ FAILING = ("fail",)
 
 
 def _native():
-    """The compiled core. Checking always uses it (DICOMPARE_NO_NATIVE only
-    switches reading and grouping to Python): there is no Python validator."""
+    """The compiled core. Checking always uses it: there is no Python validator."""
     try:
         from . import _native as native
     except ImportError:
@@ -172,9 +171,9 @@ def load(*paths: PathLike, threads: Optional[int] = None, show_progress: bool = 
     async def run():
         items = []
         if files:
-            items += await _load_items(files, False, True, 1, None, show_progress, "Loading DICOM files")
+            items += await _load_items(files, False)
         if blobs:
-            items += await _load_items(list(blobs.items()), True, True, 1, None, show_progress, "Loading DICOM bytes")
+            items += await _load_items(list(blobs.items()), True)
         return items
 
     try:
@@ -192,7 +191,7 @@ def load(*paths: PathLike, threads: Optional[int] = None, show_progress: bool = 
         rows.extend(item if isinstance(item, list) else [item])
     if not rows:
         raise ValueError("No DICOM images found in " + ", ".join(str(p) for p in paths))
-    del threads  # reading uses all cores in the Rust reader
+    del threads, show_progress  # reading uses all cores in the Rust reader
     return Session(prepare_session_dataframe(rows), files=len(files) + len(blobs))
 
 

@@ -34,7 +34,7 @@ def grouping_native():
     dicompare._native when its grouping (acquisitions, series, runs and the
     web acquisition table) can stand in for the pandas code below: the
     extension is there and carries the same field lists and field information
-    as this Python code. None otherwise (or with DICOMPARE_NO_NATIVE=1).
+    as this Python code. None otherwise (the pure-Python package, as on Pyodide).
     """
     global _native_checked
     if _native_checked is None:

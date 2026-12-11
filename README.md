@@ -30,7 +30,7 @@ dicompare supports validation against:
 pip install dicompare
 ```
 
-On Linux, macOS and Windows (x86-64 and ARM) the wheel includes dicompare's core, written in Rust: it reads DICOM headers in parallel, groups them into acquisitions and checks them. Checking needs it. On other platforms pip installs the pure-Python package, which can read DICOM files (with the Python reader) but not check them. Set `DICOMPARE_NO_NATIVE=1` to read and group with the Python code (checking still uses the core). Building from source needs a Rust toolchain.
+On Linux, macOS and Windows (x86-64 and ARM) the wheel includes dicompare's core, written in Rust: it reads DICOM headers in parallel, groups them into acquisitions, checks them and writes test DICOMs. Reading DICOM files and checking need it. On other platforms pip installs the pure-Python package, which reads scanner protocol files and runs rules but cannot read DICOM files. Building from source needs a Rust toolchain. `load_nifti_session` needs the `nifti` extra (`pip install "dicompare[nifti]"`).
 
 Alternatively, use the [web app](https://dicompare.neurodesk.org/) or [desktop app](https://github.com/astewartau/dicompare-web/releases) for a visual interface with no installation required.
 
@@ -150,7 +150,8 @@ core carries a copy for schema lint (`scripts/gen_field_info.py` writes it); rer
 the registry.
 
 DICOM dictionary lookups (`dicompare.get_tag_info`, `dicompare.dictionary`) use pydicom 2.4's dictionaries as
-built into the core (`scripts/gen_dicom_dict.py`), so they need no pydicom; without the core they use pydicom.
+built into the core (`scripts/gen_dicom_dict.py`), so they need no pydicom; without the core they read the same
+dictionary files (copied into the pure-Python wheel).
 
 ### The schema library
 
