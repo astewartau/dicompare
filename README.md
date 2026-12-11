@@ -43,7 +43,7 @@ dicompare build SESSION -o schema.json         # a schema from a reference sessi
 dicompare inspect SESSION                      # the acquisitions dicompare finds
 dicompare match SESSION                        # rank the schema library (or --schemas) for the data
 dicompare protocol exam.pro -o schema.json     # a scanner protocol file as a schema
-dicompare lint schema.json                     # metaschema, best practice, rule test cases
+dicompare lint schema.json                     # metaschema, best practice, rule test cases (--format text|json|markdown)
 dicompare library                              # the schema library
 ```
 
@@ -145,7 +145,12 @@ get_field("InPlanePhaseEncodingDirection").vocabulary   # ('ROW', 'COL')
 check_value("CoilCombinationMethod", 2)                  # -> [".. not in the canonical vocabulary .."]
 ```
 
-Export the registry as JSON (consumed by the web schema editor) with `python -m dicompare.fields`.
+Export the registry as JSON (consumed by the web schema editor) with `python -m dicompare.fields`. The Rust
+core carries a copy for schema lint (`scripts/gen_field_info.py` writes it); rerun the script after changing
+the registry.
+
+DICOM dictionary lookups (`dicompare.get_tag_info`, `dicompare.dictionary`) use pydicom 2.4's dictionaries as
+built into the core (`scripts/gen_dicom_dict.py`), so they need no pydicom; without the core they use pydicom.
 
 ### The schema library
 
