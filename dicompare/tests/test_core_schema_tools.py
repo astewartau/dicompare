@@ -367,3 +367,13 @@ def test_from_session_falls_back(session):
     assert _build_schema_native(pd.DataFrame(), None) is None
     s = dc.Schema.from_session(dc.Session(frame), fields=["Flag", "EchoTime"])
     assert s.acquisitions
+
+
+def test_from_session_marks_fields_without_tag_derived(session):
+    frame = session.frame.copy()
+    frame["PhaseEncodingDirectionPositive"] = 1
+    s = dc.Schema.from_session(dc.Session(frame), fields=["PhaseEncodingDirectionPositive", "EchoTime"])
+    for acq in s.data["acquisitions"].values():
+        tags = {f["field"]: f["tag"] for f in acq["fields"]}
+        assert tags["PhaseEncodingDirectionPositive"] == "derived"
+        assert tags["EchoTime"] == "0018,0081"
