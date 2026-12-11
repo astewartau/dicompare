@@ -349,14 +349,20 @@ pub fn build_schema(
             }
         }
         if !varying.is_empty() {
-            if varying.iter().collect::<std::collections::HashSet<_>>().len() != varying.len() {
-                return fallback("repeated reference field");
+            // A field listed twice groups as once (the same rows, in the same order); it is
+            // written twice, as pandas does.
+            let mut distinct: Vec<&str> = Vec::new();
+            for f in &varying {
+                if !distinct.contains(f) {
+                    distinct.push(f);
+                }
             }
-            let g = groupby(t, &varying, rows)?;
+            let g = groupby(t, &distinct, rows)?;
             for (i, key) in g.keys.iter().enumerate() {
                 let mut fields = Vec::new();
-                for (j, f) in varying.iter().enumerate() {
+                for f in varying.iter() {
                     info(f)?;
+                    let j = distinct.iter().position(|d| d == f).unwrap();
                     let mut v = key[j].clone();
                     if let V::List(l) = &v {
                         if l.len() == 1 && matches!(l[0], V::List(_)) {
