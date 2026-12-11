@@ -535,6 +535,145 @@ fn finish_records(records_json: String, outcomes_json: String) -> PyResult<Strin
     Ok(r.to_string())
 }
 
+// ---- Stage 4: field lookups, gradients, schema build and lint ----
+
+/// `get_tag_info(field_or_tag)` as (tag, name, type, fieldType).
+#[pyfunction]
+fn tag_info(field_or_tag: &str) -> (Option<String>, String, String, String) {
+    let i = dicompare_core::fields::tag_info(field_or_tag);
+    (i.tag, i.name, i.typ, i.field_type.to_string())
+}
+
+/// The VR the web app shows for a field (pydicom's for its tag, else LO).
+#[pyfunction]
+fn vr_for_field(field: &str) -> String {
+    dicompare_core::fields::vr_for_field(field)
+}
+
+/// `search_dicom_dictionary(query, limit)` as JSON text.
+#[pyfunction]
+fn search_dictionary(query: &str, limit: f64) -> String {
+    dicompare_core::fields::search(query, limit).to_string()
+}
+
+/// pydicom's `get_entry(tag)`: (VR, VM, name, retired, keyword), or None.
+#[pyfunction]
+fn dictionary_entry(tag: u32) -> Option<(&'static str, &'static str, &'static str, &'static str, &'static str)> {
+    dicompare_core::dict::get_entry(tag).map(|e| (e.vr, e.vm, e.name, e.retired, e.keyword))
+}
+
+/// pydicom's `tag_for_keyword(keyword)`.
+#[pyfunction]
+fn tag_for_keyword(keyword: &str) -> Option<u32> {
+    dicompare_core::dict::tag_for_keyword(keyword)
+}
+
+/// The public dictionary in pydicom's order: (tag, VR, VM, name, retired, keyword).
+#[pyfunction]
+fn dictionary_entries() -> Vec<(u32, &'static str, &'static str, &'static str, &'static str, &'static str)> {
+    dicompare_core::dict::public_entries().iter().map(|(t, e)| (*t, e.vr, e.vm, e.name, e.retired, e.keyword)).collect()
+}
+
+/// What the web app's categorizeFields returns, as JSON text.
+#[pyfunction]
+fn categorize_summary(fields_json: &str, test_data_json: &str) -> PyResult<String> {
+    let f: serde_json::Value = serde_json::from_str(fields_json).map_err(json_err)?;
+    let t: serde_json::Value = serde_json::from_str(test_data_json).map_err(json_err)?;
+    dicompare_core::fields::categorize_summary(&f, &t).map(|v| v.to_string()).map_err(val_err)
+}
+
+/// `load_gradient_file_for_ui(files, b_max)` as JSON text (ValueError when it fails).
+#[pyfunction]
+#[pyo3(signature = (files_json, b_max=None))]
+fn load_gradient_file(files_json: &str, b_max: Option<f64>) -> PyResult<String> {
+    let f: serde_json::Value = serde_json::from_str(files_json).map_err(json_err)?;
+    let f = f.as_object().ok_or_else(|| val_err("files must be an object"))?;
+    dicompare_core::gradients::load_gradient_file(f, b_max).map(|v| v.to_string()).map_err(val_err)
+}
+
+/// `attach_gradient_files_to_acquisitions(acquisitions, files)` as JSON text.
+#[pyfunction]
+fn attach_gradient_files(acquisitions_json: &str, files_json: &str) -> PyResult<String> {
+    let a: serde_json::Value = serde_json::from_str(acquisitions_json).map_err(json_err)?;
+    let f: serde_json::Value = serde_json::from_str(files_json).map_err(json_err)?;
+    let serde_json::Value::Array(a) = a else { return Err(val_err("acquisitions must be a list")) };
+    let serde_json::Value::Array(f) = f else { return Err(val_err("files must be a list")) };
+    dicompare_core::gradients::attach(a, &f).map(|v| v.to_string()).map_err(val_err)
+}
+
+/// Table columns given as (name, dtype, values), strictly (as the grouping
+/// takes them): Err(reason) when pandas must do the work.
+fn strict_table(
+    n: usize,
+    columns: Vec<(String, String, Bound<'_, PyList>)>,
+) -> PyResult<Result<dicompare_core::table::Table, String>> {
+    use dicompare_core::table::{Col, Dtype, Fail, Table};
+    let mut cols = std::collections::HashMap::new();
+    for (name, dtype, values) in columns {
+        let dt = match dtype.as_str() {
+            "int64" => Dtype::Int,
+            "float64" => Dtype::Float,
+            "object" => Dtype::Object,
+            _ => return Ok(Err(format!("column {name} has dtype {dtype}"))),
+        };
+        let mut cells = Vec::with_capacity(n);
+        for x in values.iter() {
+            match py_to_v(&x) {
+                Some(V::Float(f)) if f.is_nan() => cells.push(V::None),
+                Some(V::Int(i)) if dt == Dtype::Float => cells.push(V::Float(i as f64)),
+                Some(v) => cells.push(v),
+                None => return Ok(Err(format!("column {name} holds a value of type {}", x.get_type().name()?))),
+            }
+        }
+        if cells.len() != n {
+            return Ok(Err("column length".into()));
+        }
+        match Col::new(dt, cells) {
+            Ok(c) => {
+                cols.insert(name, c);
+            }
+            Err(Fail::Fallback(w)) | Err(Fail::Error(w)) => return Ok(Err(w)),
+        }
+    }
+    Ok(Ok(Table { n, cols }))
+}
+
+/// `make_json_serializable(build_schema(df, reference))` on columns given as
+/// (name, dtype, values) and the assigned acquisitions: (0, schema JSON) or
+/// (2, reason) to run the pandas code.
+#[pyfunction]
+fn build_schema<'py>(
+    py: Python<'py>,
+    n: usize,
+    columns: Vec<(String, String, Bound<'py, PyList>)>,
+    acquisition: Vec<String>,
+    reference: Vec<String>,
+) -> PyResult<(i32, String)> {
+    use dicompare_core::table::Fail;
+    let t = match strict_table(n, columns)? {
+        Ok(t) => t,
+        Err(why) => return Ok((2, why)),
+    };
+    if acquisition.len() != n {
+        return Ok((2, "acquisition labels of the wrong length".into()));
+    }
+    let r: Vec<&str> = reference.iter().map(|x| x.as_str()).collect();
+    Ok(match py.detach(|| dicompare_core::schema::build_from_table(&t, &acquisition, &r)) {
+        Ok(text) => (0, text),
+        Err(Fail::Error(m)) => (1, m),
+        Err(Fail::Fallback(m)) => (2, m),
+    })
+}
+
+/// Schema lint apart from the metaschema and rule code (see
+/// `dicompare_core::schema::lint_plan`), as JSON text; None when the Python
+/// code must lint this schema.
+#[pyfunction]
+fn lint_plan(schema_json: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(schema_json).ok()?;
+    dicompare_core::schema::lint_plan(&v).ok().map(|v| v.to_string())
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(load_paths, m)?)?;
@@ -553,6 +692,17 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(finish_records, m)?)?;
     m.add_class::<CheckData>()?;
     m.add_class::<CheckPlan>()?;
+    m.add_function(wrap_pyfunction!(tag_info, m)?)?;
+    m.add_function(wrap_pyfunction!(vr_for_field, m)?)?;
+    m.add_function(wrap_pyfunction!(search_dictionary, m)?)?;
+    m.add_function(wrap_pyfunction!(dictionary_entry, m)?)?;
+    m.add_function(wrap_pyfunction!(tag_for_keyword, m)?)?;
+    m.add_function(wrap_pyfunction!(dictionary_entries, m)?)?;
+    m.add_function(wrap_pyfunction!(categorize_summary, m)?)?;
+    m.add_function(wrap_pyfunction!(load_gradient_file, m)?)?;
+    m.add_function(wrap_pyfunction!(attach_gradient_files, m)?)?;
+    m.add_function(wrap_pyfunction!(build_schema, m)?)?;
+    m.add_function(wrap_pyfunction!(lint_plan, m)?)?;
     m.add("MIN_PAIR_SCORE", dicompare_core::check::MIN_PAIR_SCORE)?;
     m.add("DEFAULT_SETTINGS_FIELDS", dicompare_core::grouping::DEFAULT_SETTINGS_FIELDS.to_vec())?;
     m.add("DEFAULT_SERIES_FIELDS", dicompare_core::grouping::DEFAULT_SERIES_FIELDS.to_vec())?;

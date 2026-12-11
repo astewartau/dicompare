@@ -8,5 +8,5 @@ license.workspace = true
 [dependencies]
 indexmap = "2"
 memchr = "2"
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 miniz_oxide = { version = "0.8", features = ["with-alloc"] }

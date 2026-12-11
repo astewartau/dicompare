@@ -9,13 +9,18 @@
 //! always the Python reader's rows.
 //!
 //! [`check`] validates acquisitions against schemas (stage 3); Python rules
-//! run in the host (`rules_host.py`).
+//! run in the host (`rules_host.py`). [`fields`] (tag information, dictionary
+//! search, field categories, the field registry), [`gradients`] (diffusion
+//! gradient files) and [`schema`] (schema from a session, lint) replace the
+//! remaining Python helpers the web app calls (stage 4).
 
 pub mod ascconv;
 pub mod check;
 pub mod charset;
 pub mod csa;
 pub mod dict;
+pub mod fields;
+pub mod gradients;
 pub mod grouping;
 pub mod jsonin;
 pub mod npsort;
@@ -24,6 +29,7 @@ pub mod meta;
 pub mod py;
 pub mod pyval;
 pub mod reader;
+pub mod schema;
 pub mod table;
 pub mod ui;
 pub mod value;

@@ -18,18 +18,28 @@ from pydicom._private_dict import private_dictionaries
 out = sys.argv[1]
 os.makedirs(out, exist_ok=True)
 
-# One line per tag: TAG<TAB>VR<TAB>Keyword (VR may contain spaces, e.g. "US or SS").
+# One line per tag, in pydicom's order (sorted by tag):
+# TAG<TAB>VR<TAB>Keyword<TAB>VM<TAB>Retired<TAB>Name (VR may contain spaces,
+# e.g. "US or SS"). The VM and name serve field lookups and dictionary search.
+def _check(*fields):
+    for x in fields:
+        assert "\n" not in x and "\t" not in x, x
+
+
+assert list(DicomDictionary) == sorted(DicomDictionary)
 with open(os.path.join(out, "public.txt"), "w") as f:
     f.write(f"# pydicom {pydicom.__version__} DicomDictionary\n")
     for tag in sorted(DicomDictionary):
-        vr, _vm, _name, _ret, kw = DicomDictionary[tag]
-        f.write(f"{tag:08X}\t{vr}\t{kw}\n")
+        vr, vm, name, ret, kw = DicomDictionary[tag]
+        _check(vr, vm, name, ret, kw)
+        f.write(f"{tag:08X}\t{vr}\t{kw}\t{vm}\t{ret}\t{name}\n")
 
-# Repeating groups in pydicom's lookup order: MASK<TAB>VR<TAB>Keyword.
+# Repeating groups in pydicom's lookup order: MASK<TAB>VR<TAB>Keyword<TAB>VM<TAB>Retired<TAB>Name.
 with open(os.path.join(out, "repeaters.txt"), "w") as f:
     f.write(f"# pydicom {pydicom.__version__} RepeatersDictionary\n")
-    for mask_x, (vr, _vm, _name, _ret, kw) in RepeatersDictionary.items():
-        f.write(f"{mask_x}\t{vr}\t{kw}\n")
+    for mask_x, (vr, vm, name, ret, kw) in RepeatersDictionary.items():
+        _check(vr, vm, name, ret, kw)
+        f.write(f"{mask_x}\t{vr}\t{kw}\t{vm}\t{ret}\t{name}\n")
 
 # Private dictionary: a line "@CREATOR" then KEY<TAB>VR lines (keys as in
 # pydicom, lower-case hex with "xx" for the private block).
