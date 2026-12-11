@@ -33,8 +33,10 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         python -m pip install flake8 pytest pytest-cov
-        # Builds the Rust extension with maturin (Rust is on the runner)
-        pip install ".[test]"
+        # Builds the Rust extension with maturin (Rust is on the runner). Editable,
+        # so the extension sits next to the sources pytest imports: checking needs
+        # it in both matrices (DICOMPARE_NO_NATIVE only switches reading and grouping).
+        pip install -e ".[test]"
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
