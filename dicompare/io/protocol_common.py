@@ -23,7 +23,41 @@ __all__ = [
     "sort_output_fields",
     "generate_series_combinations",
     "convert_to_schema_format",
+    "CLASSIC_MR_IMAGE_FIELDS",
+    "mark_optional_fields",
 ]
+
+# Attributes of the classic MR Image storage object (PS3.3 MR Image, Image
+# Plane, Image Pixel, General Series and General Equipment modules) that
+# scanners write. A protocol field outside this set (derived values,
+# vendor-specific parameters, enhanced-MR-only attributes) is often missing
+# from DICOMs, so generated schemas mark it optional: checked only when the
+# data has it.
+CLASSIC_MR_IMAGE_FIELDS = frozenset({
+    # General Equipment / General Series
+    "Manufacturer", "ManufacturerModelName", "SoftwareVersions",
+    "ProtocolName", "SeriesDescription", "PatientPosition",
+    # MR Image
+    "ImageType", "ScanningSequence", "SequenceVariant", "ScanOptions",
+    "MRAcquisitionType", "SequenceName", "AngioFlag", "RepetitionTime",
+    "EchoTime", "EchoTrainLength", "InversionTime", "TriggerTime",
+    "NumberOfAverages", "ImagingFrequency", "ImagedNucleus", "EchoNumbers",
+    "MagneticFieldStrength", "SpacingBetweenSlices",
+    "NumberOfPhaseEncodingSteps", "PercentSampling", "PercentPhaseFieldOfView",
+    "PixelBandwidth", "ReconstructionDiameter", "ReceiveCoilName",
+    "TransmitCoilName", "AcquisitionMatrix", "InPlanePhaseEncodingDirection",
+    "FlipAngle", "NumberOfTemporalPositions", "TemporalResolution",
+    # Image Plane / Image Pixel
+    "SliceThickness", "PixelSpacing", "Rows", "Columns",
+})
+
+
+def mark_optional_fields(fields: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Mark each schema field outside CLASSIC_MR_IMAGE_FIELDS ``optional``."""
+    for f in fields:
+        if f.get("field") not in CLASSIC_MR_IMAGE_FIELDS:
+            f["optional"] = True
+    return fields
 
 
 def sort_output_fields(
@@ -118,6 +152,9 @@ def convert_to_schema_format(
         if value is None or value == "":
             continue
         acquisition_fields.append({"field": field_name, "value": value})
+    mark_optional_fields(acquisition_fields)
+    for series in series_list:
+        mark_optional_fields(series["fields"])
 
     return {
         "acquisition_info": {

@@ -102,6 +102,9 @@ from the other.
 - A field the data lacks (or whose values are all empty) fails, or warns for a `"severity": "warning"`
   field. Mark fields only some vendors or file formats provide `"optional": true`: missing, they are not
   applicable. A field that expects an empty value passes when it is absent.
+- Schemas made from protocol files (`dc.protocol.to_schema`) mark every field outside the classic MR image
+  attributes optional (derived values, vendor-specific parameters, enhanced-MR-only attributes):
+  `dicompare.io.protocol_common.CLASSIC_MR_IMAGE_FIELDS` lists the ones that stay required.
 - Empty values (missing, blank text, empty lists) are ignored.
 - A series passes when at least one image matches all its constraints.
 
