@@ -141,6 +141,20 @@ class TestRealFixturesSchema:
             for f in s["fields"]:
                 assert f["value"] not in (None, "")
 
+    def test_ssdense_scan_mode(self, caplog):
+        # SSdense lists its scan-mode labels as SV,1D,2D,3D,MS,M2D (DUAL_ECHO
+        # as 2D,3D,MS,M2D,SV,1D), so the index alone does not say 2D or 3D.
+        with caplog.at_level("WARNING"):
+            scans = load_examcard_file_schema_format(str(SSDENSE))
+        acq = {s["acquisition_info"]["protocol_name"]:
+               {f["field"]: f["value"] for f in s["fields"]}["MRAcquisitionType"]
+               for s in scans}
+        assert acq["AnatBrain_T1W3D"] == "3D"   # 3D
+        assert acq["T2"] == "3D"                # 3D
+        assert acq["Survey SHC32"] == "2D"      # M2D
+        assert acq["dwmri_apa"] == "2D"         # MS
+        assert "MRAcquisitionType" not in caplog.text
+
 
 class TestFileErrors:
     def test_load_missing_file(self):
