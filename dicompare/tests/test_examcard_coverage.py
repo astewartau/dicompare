@@ -98,6 +98,11 @@ class TestRealFixturesFlat:
         # A whitelisted Philips-specific parameter should be surfaced.
         assert result["Philips_ACQ_echoes"] == 2
 
+    def test_dual_echo_slices_only_stacks_in_use(self):
+        # EX_GEO_stacks_slices has 20 slots ([4, 1, 1, ...]); one stack is in use.
+        result = load_examcard_file(str(DUAL_ECHO))
+        assert result["NumberOfSlices"] == 4
+
     def test_ssdense_flat(self):
         result = load_examcard_file(str(SSDENSE))
         assert result["Manufacturer"] == "Philips"
