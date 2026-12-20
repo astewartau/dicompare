@@ -537,9 +537,7 @@ PHILIPS_TO_DICOM_MAPPING = {
 # Enum value mappings for specific parameters - translate indices to DICOM-compatible values
 PHILIPS_ENUM_MAPPINGS = {
     # Canonical-vocabulary translations come from the field registry so they
-    # cannot drift from what DICOM-derived data reports (MS/M2D are 2D).
-    "EX_ACQ_scan_mode": dict(
-        _FIELD_REGISTRY["MRAcquisitionType"].encodings["philips.EX_ACQ_scan_mode"]),
+    # cannot drift from what DICOM-derived data reports.
     "EX_ACQ_imaging_sequence": {
         0: "SE",   # Spin Echo
         1: "IR",   # Inversion Recovery
@@ -603,6 +601,14 @@ PHILIPS_ENUM_MAPPINGS = {
         0: "NO",
         1: "YES",
     },
+}
+
+# Enum translations keyed by the card's own label rather than its index: the
+# index is read through the card's label list first. A label mapped to None
+# carries no DICOM value and the field is left out.
+PHILIPS_LABEL_MAPPINGS = {
+    "EX_ACQ_scan_mode": dict(
+        _FIELD_REGISTRY["MRAcquisitionType"].encodings["philips.EX_ACQ_scan_mode"]),
 }
 
 # Field ordering for output - matches DEFAULT_DICOM_FIELDS order from config.py
@@ -729,6 +735,8 @@ DERIVED_FIELD_SOURCES = {
     "IF_act_rep_time_echo_time",
     # Used to calculate NumberOfSlices (summed from per-stack values)
     "EX_GEO_stacks_slices",
+    # Used for EchoTrainLength when EX_ACQ_epi_factor is absent
+    "IF_epi_factor",
 }
 
 
@@ -766,6 +774,15 @@ def apply_examcard_to_dicom_mapping(scan_data: Dict[str, Any]) -> Dict[str, Any]
         # Check if we have a direct mapping
         if philips_name in PHILIPS_TO_DICOM_MAPPING:
             dicom_name = PHILIPS_TO_DICOM_MAPPING[philips_name]
+
+            if philips_name in PHILIPS_LABEL_MAPPINGS:
+                labels = enum_map.get(philips_name)
+                if isinstance(value, int) and labels and 0 <= value < len(labels):
+                    value = labels[value]
+                value = PHILIPS_LABEL_MAPPINGS[philips_name].get(value, value)
+                if value is not None:
+                    dicom_fields[dicom_name] = value
+                continue
 
             # Handle enum values
             if philips_name in PHILIPS_ENUM_MAPPINGS and isinstance(value, int):
@@ -905,6 +922,10 @@ def _calculate_derived_fields(dicom_fields: Dict[str, Any], params: Dict[str, An
             dicom_fields["NumberOfSlices"] = sum(stacks_slices)
         elif isinstance(stacks_slices, (int, float)):
             dicom_fields["NumberOfSlices"] = int(stacks_slices)
+
+    # EPI factor: cards without EX_ACQ_epi_factor carry it as IF_epi_factor
+    if "EchoTrainLength" not in dicom_fields and isinstance(params.get("IF_epi_factor"), int):
+        dicom_fields["EchoTrainLength"] = params["IF_epi_factor"]
 
 
 def _sort_output_fields(dicom_fields: Dict[str, Any]) -> Dict[str, Any]:

@@ -28,9 +28,10 @@ class TestDecode:
 
     def test_philips_scan_mode_multislice_is_2d(self):
         # Philips MS (multi-slice) and M2D are 2D acquisitions in DICOM terms.
-        assert decode("MRAcquisitionType", "philips.EX_ACQ_scan_mode", 2) == "2D"
-        assert decode("MRAcquisitionType", "philips.EX_ACQ_scan_mode", 3) == "2D"
-        assert decode("MRAcquisitionType", "philips.EX_ACQ_scan_mode", 1) == "3D"
+        assert decode("MRAcquisitionType", "philips.EX_ACQ_scan_mode", "MS") == "2D"
+        assert decode("MRAcquisitionType", "philips.EX_ACQ_scan_mode", "M2D") == "2D"
+        assert decode("MRAcquisitionType", "philips.EX_ACQ_scan_mode", "3D") == "3D"
+        assert decode("MRAcquisitionType", "philips.EX_ACQ_scan_mode", "SV") is None
 
     def test_ge_imode_3de(self):
         assert decode("MRAcquisitionType", "ge.IMODE", "3DE") == "3D"

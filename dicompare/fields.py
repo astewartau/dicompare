@@ -86,9 +86,12 @@ _DEFS: List[FieldDef] = [
         keyword="MRAcquisitionType", tag="0018,0023", vr="CS",
         vocabulary=("2D", "3D"),
         encodings={
-            # Philips ExamCard EX_ACQ_scan_mode: MS (multi-slice) and M2D
-            # (multiple 2D) are 2D acquisitions in DICOM terms.
-            "philips.EX_ACQ_scan_mode": {0: "2D", 1: "3D", 2: "2D", 3: "2D"},
+            # Philips ExamCard EX_ACQ_scan_mode, by the card's own label (the
+            # order of the labels differs between cards, so codes are not
+            # stable). MS (multi-slice) and M2D (multiple 2D) are 2D in DICOM
+            # terms; SV (single voxel) and 1D have no MRAcquisitionType.
+            "philips.EX_ACQ_scan_mode": {"2D": "2D", "3D": "3D", "MS": "2D", "M2D": "2D",
+                                         "SV": None, "1D": None},
             # GE LxProtocol IMODE
             "ge.IMODE": {"2D": "2D", "3D": "3D", "3DE": "3D"},
         },

@@ -51,10 +51,10 @@ class TestApplyExamcardToDicomMapping:
         scan_data = {
             "name": "Test",
             "parameters": {
-                "EX_ACQ_scan_mode": 0,  # Should map to "2D"
+                "EX_ACQ_scan_mode": 0,  # "2D" in this card's labels
                 "EX_ACQ_imaging_sequence": 0,  # Should map to "SE"
             },
-            "enum_map": {}
+            "enum_map": {"EX_ACQ_scan_mode": ["2D", "3D", "MS", "M2D", "SV", "1D"]}
         }
 
         result = apply_examcard_to_dicom_mapping(scan_data)
@@ -67,9 +67,9 @@ class TestApplyExamcardToDicomMapping:
         scan_data = {
             "name": "Test",
             "parameters": {
-                "EX_ACQ_scan_mode": 1,  # Should map to "3D"
+                "EX_ACQ_scan_mode": 1,  # "3D" in this card's labels
             },
-            "enum_map": {}
+            "enum_map": {"EX_ACQ_scan_mode": ["2D", "3D", "MS", "M2D", "SV", "1D"]}
         }
 
         result = apply_examcard_to_dicom_mapping(scan_data)
@@ -478,12 +478,31 @@ class TestEdgeCases:
         scan_data = {
             "name": "Test",
             "parameters": {
-                "EX_ACQ_scan_mode": 1,
+                "EX_ACQ_scan_mode": 3,
             },
-            "enum_map": {}
+            "enum_map": {"EX_ACQ_scan_mode": ["SV", "1D", "2D", "3D", "MS", "M2D"]}
         }
         result = apply_examcard_to_dicom_mapping(scan_data)
         assert result["MRAcquisitionType"] == "3D"
+
+    def test_scan_mode_multislice_is_2d(self):
+        """MS and M2D, read through the card's labels, are 2D."""
+        for idx in (4, 5):
+            scan_data = {
+                "name": "Test",
+                "parameters": {"EX_ACQ_scan_mode": idx},
+                "enum_map": {"EX_ACQ_scan_mode": ["SV", "1D", "2D", "3D", "MS", "M2D"]},
+            }
+            assert apply_examcard_to_dicom_mapping(scan_data)["MRAcquisitionType"] == "2D"
+
+    def test_scan_mode_single_voxel_left_out(self):
+        """SV (spectroscopy) has no MRAcquisitionType."""
+        scan_data = {
+            "name": "Test",
+            "parameters": {"EX_ACQ_scan_mode": 0},
+            "enum_map": {"EX_ACQ_scan_mode": ["SV", "1D", "2D", "3D", "MS", "M2D"]},
+        }
+        assert "MRAcquisitionType" not in apply_examcard_to_dicom_mapping(scan_data)
 
 
 class TestFileOperations:

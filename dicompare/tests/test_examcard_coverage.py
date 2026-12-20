@@ -141,6 +141,35 @@ class TestRealFixturesSchema:
             for f in s["fields"]:
                 assert f["value"] not in (None, "")
 
+    def test_ssdense_scan_mode(self, caplog):
+        # SSdense lists its scan-mode labels as SV,1D,2D,3D,MS,M2D (DUAL_ECHO
+        # as 2D,3D,MS,M2D,SV,1D), so the index alone does not say 2D or 3D.
+        with caplog.at_level("WARNING"):
+            scans = load_examcard_file_schema_format(str(SSDENSE))
+        acq = {s["acquisition_info"]["protocol_name"]:
+               {f["field"]: f["value"] for f in s["fields"]}["MRAcquisitionType"]
+               for s in scans}
+        assert acq["AnatBrain_T1W3D"] == "3D"   # 3D
+        assert acq["T2"] == "3D"                # 3D
+        assert acq["Survey SHC32"] == "2D"      # M2D
+        assert acq["dwmri_apa"] == "2D"         # MS
+        assert "MRAcquisitionType" not in caplog.text
+
+    def test_ssdense_epi_factor(self):
+        # SSdense carries the EPI factor as IF_epi_factor only.
+        scans = load_examcard_file_schema_format(str(SSDENSE))
+        fields = {s["acquisition_info"]["protocol_name"]:
+                  {f["field"]: f["value"] for f in s["fields"]} for s in scans}
+        assert fields["EPI_Task_Sesame_Run1"]["EchoTrainLength"] == 95
+        assert fields["dwmri_apa"]["EchoTrainLength"] == 45
+
+
+class TestEpiFactor:
+    def test_epi_factor_setting_wins_over_info(self):
+        r = apply_examcard_to_dicom_mapping({"name": "Test", "enum_map": {}, "parameters": {
+            "EX_ACQ_epi_factor": 23, "IF_epi_factor": 25}})
+        assert r["EchoTrainLength"] == 23
+
 
 class TestFileErrors:
     def test_load_missing_file(self):
