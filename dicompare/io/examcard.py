@@ -534,24 +534,29 @@ PHILIPS_TO_DICOM_MAPPING = {
     "EX_ACQ_spectro_bandwidth": "SpectralWidth",
 }
 
-# Enum value mappings for specific parameters - translate indices to DICOM-compatible values
+# Enum translations, keyed by the card's own label: a card stores an enum as an
+# index into a label list it carries itself, and the order of that list differs
+# between cards. The index is read through that list first; a label not listed
+# here is kept as it is, and a label mapped to None carries no DICOM value (the
+# field is left out). Canonical-vocabulary translations come from the field
+# registry so they cannot drift from what DICOM-derived data reports.
 PHILIPS_ENUM_MAPPINGS = {
-    # Canonical-vocabulary translations come from the field registry so they
-    # cannot drift from what DICOM-derived data reports.
+    "EX_ACQ_scan_mode": dict(
+        _FIELD_REGISTRY["MRAcquisitionType"].encodings["philips.EX_ACQ_scan_mode"]),
     "EX_ACQ_imaging_sequence": {
-        0: "SE",   # Spin Echo
-        1: "IR",   # Inversion Recovery
-        2: "SE",   # Mixed -> SE
-        3: "GR",   # FFE -> Gradient Recalled
-        4: "EP",   # Echo -> Echo Planar
-        5: "GR",   # FID -> Gradient
+        "SE": "SE",
+        "IR": "IR",
+        "MIXED": "SE",
+        "FFE": "GR",   # Gradient Recalled
+        "ECHO": "EP",  # Echo Planar
+        "FID": "GR",
     },
     "EX_ACQ_fast_imaging_mode": {
-        0: "NONE",
-        1: "OSP",  # TSE
-        2: "SK",   # TFE
-        3: "SK",   # EPI
-        4: "OSP",  # GRASE
+        "NO": "NONE",
+        "TSE": "OSP",
+        "TFE": "SK",
+        "EPI": "SK",
+        "GRASE": "OSP",
     },
     "EX_ACQ_nucleus": dict(
         _FIELD_REGISTRY["ImagedNucleus"].encodings["philips.EX_ACQ_nucleus"]),
@@ -560,55 +565,31 @@ PHILIPS_ENUM_MAPPINGS = {
     "EX_GEO_patient_body_orientation": dict(
         _FIELD_REGISTRY["PatientPosition"].encodings["philips.EX_GEO_patient_body_orientation"]),
     "EX_CARD_sync": {
-        0: "NONE",
-        1: "PROSPECTIVE",  # Triggered
-        2: "PROSPECTIVE",  # Gated
-        3: "RETROSPECTIVE",
+        "NO": "NONE",
+        "TRIG": "PROSPECTIVE",
+        "GATE": "PROSPECTIVE",
+        "RETRO": "RETROSPECTIVE",
     },
-    "EX_GEO_sense_enable": {
-        0: "NO",
-        1: "YES",
-    },
+    "EX_GEO_sense_enable": {"NO": "NO", "YES": "YES"},
     "EX_DIFF_enable": {
-        0: "NONE",
-        1: "ISOTROPIC",  # DWI
-        2: "BMATRIX",    # DTI
+        "NO": "NONE",
+        "DWI": "ISOTROPIC",
+        "DTI": "BMATRIX",
     },
     "EX_MTC_enable": {
-        0: "OFF",
-        1: "ON_RESONANCE",
-        2: "OFF_RESONANCE",
+        "NO": "OFF",
+        "ON_RES": "ON_RESONANCE",
+        "OFF_RES": "OFF_RESONANCE",
     },
-    "EX_ACQ_flow_compensation": {
-        0: "NONE",
-        1: "OTHER",
-    },
-    "EX_BBI_type_enum": {
-        0: "NO",
-        1: "YES",
-        2: "YES",  # Improved
-    },
+    "EX_ACQ_flow_compensation": {"NO": "NONE", "YES": "OTHER"},
+    "EX_BBI_type_enum": {"NONE": "NO", "YES": "YES", "IMPROVED": "YES"},
     "EX_GEO_stacks_orientations": {
-        0: "AXIAL",
-        1: "SAGITTAL",
-        2: "CORONAL",
+        "TRANSVERSAL": "AXIAL",
+        "SAGITTAL": "SAGITTAL",
+        "CORONAL": "CORONAL",
     },
-    "EX_ACQ_partial_matrix": {
-        0: "NO",
-        1: "YES",
-    },
-    "EX_ACQ_partial_echo": {
-        0: "NO",
-        1: "YES",
-    },
-}
-
-# Enum translations keyed by the card's own label rather than its index: the
-# index is read through the card's label list first. A label mapped to None
-# carries no DICOM value and the field is left out.
-PHILIPS_LABEL_MAPPINGS = {
-    "EX_ACQ_scan_mode": dict(
-        _FIELD_REGISTRY["MRAcquisitionType"].encodings["philips.EX_ACQ_scan_mode"]),
+    "EX_ACQ_partial_matrix": {"NO": "NO", "YES": "YES"},
+    "EX_ACQ_partial_echo": {"NO": "NO", "YES": "YES"},
 }
 
 # Field ordering for output - matches DEFAULT_DICOM_FIELDS order from config.py
@@ -775,25 +756,13 @@ def apply_examcard_to_dicom_mapping(scan_data: Dict[str, Any]) -> Dict[str, Any]
         if philips_name in PHILIPS_TO_DICOM_MAPPING:
             dicom_name = PHILIPS_TO_DICOM_MAPPING[philips_name]
 
-            if philips_name in PHILIPS_LABEL_MAPPINGS:
+            if philips_name in PHILIPS_ENUM_MAPPINGS:
                 labels = enum_map.get(philips_name)
                 if isinstance(value, int) and labels and 0 <= value < len(labels):
                     value = labels[value]
-                value = PHILIPS_LABEL_MAPPINGS[philips_name].get(value, value)
-                if value is not None:
-                    dicom_fields[dicom_name] = value
-                continue
-
-            # Handle enum values
-            if philips_name in PHILIPS_ENUM_MAPPINGS and isinstance(value, int):
-                enum_mapping = PHILIPS_ENUM_MAPPINGS[philips_name]
-                if value in enum_mapping:
-                    value = enum_mapping[value]
-                elif philips_name in enum_map and isinstance(value, int):
-                    # Use the enum description from the file
-                    enum_list = enum_map[philips_name]
-                    if 0 <= value < len(enum_list):
-                        value = enum_list[value]
+                value = PHILIPS_ENUM_MAPPINGS[philips_name].get(value, value)
+                if value is None:
+                    continue
 
             dicom_fields[dicom_name] = value
         else:
@@ -918,8 +887,9 @@ def _calculate_derived_fields(dicom_fields: Dict[str, Any], params: Dict[str, An
     stacks_slices = params.get("EX_GEO_stacks_slices")
     if stacks_slices is not None:
         if isinstance(stacks_slices, list):
-            # Sum all slice counts across stacks
-            dicom_fields["NumberOfSlices"] = sum(stacks_slices)
+            # The list has a slot for every possible stack; sum the EX_GEO_stacks in use
+            in_use = params.get("EX_GEO_stacks")
+            dicom_fields["NumberOfSlices"] = sum(stacks_slices[:in_use] if isinstance(in_use, int) else stacks_slices)
         elif isinstance(stacks_slices, (int, float)):
             dicom_fields["NumberOfSlices"] = int(stacks_slices)
 

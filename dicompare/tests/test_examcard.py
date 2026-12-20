@@ -54,13 +54,40 @@ class TestApplyExamcardToDicomMapping:
                 "EX_ACQ_scan_mode": 0,  # "2D" in this card's labels
                 "EX_ACQ_imaging_sequence": 0,  # Should map to "SE"
             },
-            "enum_map": {"EX_ACQ_scan_mode": ["2D", "3D", "MS", "M2D", "SV", "1D"]}
+            "enum_map": {"EX_ACQ_scan_mode": ["2D", "3D", "MS", "M2D", "SV", "1D"],
+                         "EX_ACQ_imaging_sequence": ["SE", "IR", "MIXED", "FFE", "ECHO", "FID"]}
         }
 
         result = apply_examcard_to_dicom_mapping(scan_data)
 
         assert result["MRAcquisitionType"] == "2D"
         assert result["ScanningSequence"] == "SE"
+
+    def test_enums_read_by_label_not_position(self):
+        """The same label at different positions gives the same value."""
+        for labels in (["NONE", "YES", "MSDE"], ["MSDE", "IMPROVED", "NONE"]):
+            scan_data = {
+                "name": "Test",
+                "parameters": {"EX_BBI_type_enum": labels.index("NONE")},
+                "enum_map": {"EX_BBI_type_enum": labels},
+            }
+            assert apply_examcard_to_dicom_mapping(scan_data)["InversionRecovery"] == "NO"
+        scan_data = {
+            "name": "Test",
+            "parameters": {"EX_ACQ_fast_imaging_mode": 1, "EX_ACQ_nucleus": 0},
+            "enum_map": {"EX_ACQ_fast_imaging_mode": ["EPI", "TSE"], "EX_ACQ_nucleus": ["P31", "H1"]},
+        }
+        result = apply_examcard_to_dicom_mapping(scan_data)
+        assert result["SequenceVariant"] == "OSP"
+        assert result["ImagedNucleus"] == "31P"
+
+    def test_unlisted_label_kept(self):
+        scan_data = {
+            "name": "Test",
+            "parameters": {"EX_BBI_type_enum": 2},
+            "enum_map": {"EX_BBI_type_enum": ["NONE", "YES", "MSDE"]},
+        }
+        assert apply_examcard_to_dicom_mapping(scan_data)["InversionRecovery"] == "MSDE"
 
     def test_enum_mapping_3d(self):
         """Test 3D acquisition mode mapping."""
@@ -203,14 +230,14 @@ class TestApplyExamcardToDicomMapping:
         scan_data = {
             "name": "Test",
             "parameters": {
-                "EX_GEO_patient_body_position": 0,  # HFS
+                "EX_GEO_patient_body_position": 1,  # FFS
             },
-            "enum_map": {}
+            "enum_map": {"EX_GEO_patient_body_position": ["HEAD_FIRST", "FEET_FIRST"]}
         }
 
         result = apply_examcard_to_dicom_mapping(scan_data)
 
-        assert result["PatientPosition"] == "HFS"
+        assert result["PatientPosition"] == "FFS"
 
     def test_diffusion_fields(self):
         """Test diffusion-related field mapping."""
@@ -221,7 +248,7 @@ class TestApplyExamcardToDicomMapping:
                 "EX_DIFF_b_value": 1000.0,
                 "EX_DIFF_nr_directions": 6,
             },
-            "enum_map": {}
+            "enum_map": {"EX_DIFF_enable": ["NO", "DWI", "DTI"]}
         }
 
         result = apply_examcard_to_dicom_mapping(scan_data)

@@ -119,16 +119,16 @@ _DEFS: List[FieldDef] = [
         vocabulary=("HFS", "HFP", "FFS", "FFP", "HFDR", "HFDL", "FFDR", "FFDL",
                     "LFP", "LFS", "RFP", "RFS", "AFDR", "AFDL", "PFDR", "PFDL"),
         encodings={
-            "philips.EX_GEO_patient_body_position": {0: "HFS", 1: "FFS"},
+            "philips.EX_GEO_patient_body_position": {"HEAD_FIRST": "HFS", "FEET_FIRST": "FFS"},
             "philips.EX_GEO_patient_body_orientation": {
-                0: "HFS", 1: "HFP", 2: "HFDL", 3: "HFDR"},
+                "SUPINE": "HFS", "PRONE": "HFP", "LEFT_DECUB": "HFDL", "RIGHT_DECUB": "HFDR"},
         },
     ),
     FieldDef(
         keyword="ImagedNucleus", tag="0018,0085", vr="SH",
         vocabulary=("1H", "31P", "13C", "23NA", "19F", "129XE", "2H", "7LI"),
         encodings={
-            "philips.EX_ACQ_nucleus": {0: "1H", 1: "31P", 2: "13C", 3: "23NA", 4: "19F"},
+            "philips.EX_ACQ_nucleus": {"H1": "1H", "P31": "31P", "C13": "13C", "NA23": "23NA", "F19": "19F"},
         },
     ),
     FieldDef(
