@@ -103,7 +103,7 @@ class TestOptionalFields:
             assert all("optional" not in f for f in s["fields"])  # EchoTime is classic
 
     def test_every_importer(self):
-        cards = [REPO_ROOT / "DUAL_ECHO_EPI.ExamCard",
+        cards = [REPO_ROOT / "DUAL_ECHO_EPI.ExamCard", REPO_ROOT / "SSdense_July2024.ExamCard",
                  REPO_ROOT / "dicompare/tests/fixtures/pro_files/C2P__cmrr_mbep2d_bold__p3_mb2.pro",
                  REPO_ROOT / "dicompare/tests/fixtures/exar/spine-generic_CimaX_XA61_ZOOMit.exar1",
                  REPO_ROOT / "dicompare/tests/fixtures/printprot/AxonDiameterProtocol.txt"]
@@ -112,6 +112,13 @@ class TestOptionalFields:
                 fields = acq["fields"] + [f for s in acq.get("series", []) for f in s["fields"]]
                 for f in fields:
                     assert f.get("optional", False) is (f["field"] not in CLASSIC_MR_IMAGE_FIELDS), (card, f)
+
+    def test_per_stack_examcard_fields_are_optional(self):
+        acq = dc.protocol.to_schema(str(REPO_ROOT / "SSdense_July2024.ExamCard")).to_dict()[
+            "acquisitions"]["EPI_Task_Sesame_Run1"]
+        fields = {f["field"]: f for f in acq["fields"]}
+        for name in ("NumberOfSlices", "ImagePlaneOrientation", "MultibandFactor"):
+            assert fields[name]["optional"] is True
 
     def test_missing_optional_field_is_not_applicable(self):
         schema = {"name": "s", "acquisitions": {"a": {"fields": mark_optional_fields([
