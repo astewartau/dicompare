@@ -592,6 +592,9 @@ PHILIPS_ENUM_MAPPINGS = {
     "EX_ACQ_partial_echo": {"NO": "NO", "YES": "YES"},
 }
 
+# Per-stack layout (EX_STACKS_<n>__orientation) labels to ImagePlaneOrientation
+PHILIPS_STACK_ORIENTATIONS = {"TRANSVERSAL": "AXIAL", "SAGITTAL": "SAGITTAL", "CORONAL": "CORONAL"}
+
 # Field ordering for output - matches DEFAULT_DICOM_FIELDS order from config.py
 # Fields not in this list will be placed at the end alphabetically
 DICOM_FIELD_ORDER = [
@@ -638,6 +641,7 @@ DICOM_FIELD_ORDER = [
     'ParallelAcquisitionTechnique',
     'ParallelReductionFactorInPlane',
     'PartialFourier',
+    'MultibandFactor',
 
     # Bandwidth / Readout
     'PixelBandwidth',
@@ -718,6 +722,9 @@ DERIVED_FIELD_SOURCES = {
     "EX_GEO_stacks_slices",
     # Used for EchoTrainLength when EX_ACQ_epi_factor is absent
     "IF_epi_factor",
+    # Used to calculate MultibandFactor
+    "EX_MB_multiband",
+    "EX_MB_multiband_factor",
 }
 
 
@@ -794,7 +801,7 @@ def apply_examcard_to_dicom_mapping(scan_data: Dict[str, Any]) -> Dict[str, Any]
                 dicom_fields[f"Philips_{clean_name}"] = value
 
     # Calculate derived fields
-    _calculate_derived_fields(dicom_fields, params)
+    _calculate_derived_fields(dicom_fields, params, enum_map)
 
     # Registry boundary check: flag raw vendor codes / display strings that
     # slipped through the mapping (logged; import still succeeds).
@@ -804,14 +811,26 @@ def apply_examcard_to_dicom_mapping(scan_data: Dict[str, Any]) -> Dict[str, Any]
     return _sort_output_fields(dicom_fields)
 
 
-def _calculate_derived_fields(dicom_fields: Dict[str, Any], params: Dict[str, Any]):
+def _label(params: Dict[str, Any], enum_map: Dict[str, List[str]], name: str) -> Any:
+    """The card's own label for an enum parameter (the raw value if it has none)."""
+    value = params.get(name)
+    labels = enum_map.get(name)
+    if isinstance(value, int) and labels and 0 <= value < len(labels):
+        return labels[value]
+    return value
+
+
+def _calculate_derived_fields(dicom_fields: Dict[str, Any], params: Dict[str, Any],
+                              enum_map: Optional[Dict[str, List[str]]] = None):
     """
     Calculate derived DICOM fields from raw parameters.
 
     Args:
         dicom_fields: Dictionary to update with derived fields
         params: Raw Philips parameters
+        enum_map: The card's enum labels per parameter
     """
+    enum_map = enum_map or {}
     # Calculate EchoTime - combine first and second if both present
     first_te = params.get("EX_ACQ_first_echo_time")
     second_te = params.get("EX_ACQ_second_echo_time")
@@ -892,10 +911,25 @@ def _calculate_derived_fields(dicom_fields: Dict[str, Any], params: Dict[str, An
             dicom_fields["NumberOfSlices"] = sum(stacks_slices[:in_use] if isinstance(in_use, int) else stacks_slices)
         elif isinstance(stacks_slices, (int, float)):
             dicom_fields["NumberOfSlices"] = int(stacks_slices)
+    else:
+        # Per-stack layout: EX_STACKS_<n>__slices for each of EX_GEO_stacks stacks
+        per_stack = [params.get(f"EX_STACKS_{n}__slices") for n in range(params.get("EX_GEO_stacks") or 0)]
+        if per_stack and all(isinstance(v, int) for v in per_stack):
+            dicom_fields["NumberOfSlices"] = sum(per_stack)
+
+        # One plane only when every stack has it
+        planes = {PHILIPS_STACK_ORIENTATIONS.get(_label(params, enum_map, f"EX_STACKS_{n}__orientation"))
+                  for n in range(len(per_stack))}
+        if len(planes) == 1 and None not in planes:
+            dicom_fields["ImagePlaneOrientation"] = planes.pop()
 
     # EPI factor: cards without EX_ACQ_epi_factor carry it as IF_epi_factor
     if "EchoTrainLength" not in dicom_fields and isinstance(params.get("IF_epi_factor"), int):
         dicom_fields["EchoTrainLength"] = params["IF_epi_factor"]
+
+    # Multiband (slice acceleration) factor, when multiband is on
+    if _label(params, enum_map, "EX_MB_multiband") == "YES" and params.get("EX_MB_multiband_factor"):
+        dicom_fields["MultibandFactor"] = params["EX_MB_multiband_factor"]
 
 
 def _sort_output_fields(dicom_fields: Dict[str, Any]) -> Dict[str, Any]:

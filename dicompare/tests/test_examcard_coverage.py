@@ -160,19 +160,53 @@ class TestRealFixturesSchema:
         assert acq["dwmri_apa"] == "2D"         # MS
         assert "MRAcquisitionType" not in caplog.text
 
-    def test_ssdense_epi_factor(self):
-        # SSdense carries the EPI factor as IF_epi_factor only.
+    def test_ssdense_per_stack_and_epi_fields(self):
+        # SSdense uses the per-stack layout (EX_STACKS_<n>__*) and IF_epi_factor.
         scans = load_examcard_file_schema_format(str(SSDENSE))
         fields = {s["acquisition_info"]["protocol_name"]:
                   {f["field"]: f["value"] for f in s["fields"]} for s in scans}
-        assert fields["EPI_Task_Sesame_Run1"]["EchoTrainLength"] == 95
-        assert fields["dwmri_apa"]["EchoTrainLength"] == 45
+        epi = fields["EPI_Task_Sesame_Run1"]
+        assert epi["NumberOfSlices"] == 54
+        assert epi["ImagePlaneOrientation"] == "AXIAL"
+        assert epi["EchoTrainLength"] == 95
+        assert epi["MultibandFactor"] == 3
+        assert fields["dwmri_apa"]["MultibandFactor"] == 2
+        assert fields["AnatBrain_T1W3D"]["NumberOfSlices"] == 150
+        assert "MultibandFactor" not in fields["AnatBrain_T1W3D"]
+        # Survey: three stacks of three slices in three planes
+        assert fields["Survey SHC32"]["NumberOfSlices"] == 9
+        assert "ImagePlaneOrientation" not in fields["Survey SHC32"]
 
 
-class TestEpiFactor:
+class TestPerStackLayout:
+    def _scan(self, **params):
+        return {"name": "Test", "parameters": params, "enum_map": {
+            "EX_STACKS_0__orientation": ["TRANSVERSAL", "SAGITTAL", "CORONAL"],
+            "EX_STACKS_1__orientation": ["TRANSVERSAL", "SAGITTAL", "CORONAL"],
+            "EX_MB_multiband": ["NO", "YES"]}}
+
+    def test_stacks_counted_up_to_ex_geo_stacks(self):
+        r = apply_examcard_to_dicom_mapping(self._scan(
+            EX_GEO_stacks=1, EX_STACKS_0__slices=30, EX_STACKS_1__slices=7,
+            EX_STACKS_0__orientation=2, EX_STACKS_1__orientation=0))
+        assert r["NumberOfSlices"] == 30
+        assert r["ImagePlaneOrientation"] == "CORONAL"
+
+    def test_mixed_planes_give_no_orientation(self):
+        r = apply_examcard_to_dicom_mapping(self._scan(
+            EX_GEO_stacks=2, EX_STACKS_0__slices=30, EX_STACKS_1__slices=7,
+            EX_STACKS_0__orientation=2, EX_STACKS_1__orientation=0))
+        assert r["NumberOfSlices"] == 37
+        assert "ImagePlaneOrientation" not in r
+
+    def test_multiband_off_gives_no_factor(self):
+        r = apply_examcard_to_dicom_mapping(self._scan(
+            EX_MB_multiband=0, EX_MB_multiband_factor=2))
+        assert "MultibandFactor" not in r
+
     def test_epi_factor_setting_wins_over_info(self):
-        r = apply_examcard_to_dicom_mapping({"name": "Test", "enum_map": {}, "parameters": {
-            "EX_ACQ_epi_factor": 23, "IF_epi_factor": 25}})
+        r = apply_examcard_to_dicom_mapping(self._scan(
+            EX_ACQ_epi_factor=23, IF_epi_factor=25))
         assert r["EchoTrainLength"] == 23
 
 

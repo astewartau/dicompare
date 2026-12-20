@@ -17,7 +17,7 @@ from typing import Dict, Any, Optional, Tuple, Union, List
 import itertools
 
 from ..fields import decode as _decode_field, validate_fields as _validate_fields
-from .protocol_common import generate_series_combinations
+from .protocol_common import generate_series_combinations, mark_optional_fields
 
 
 from .pro_derived import (
@@ -153,6 +153,9 @@ def _convert_flat_to_schema_format(dicom_data: Dict[str, Any], raw_pro_data: Dic
     
     # Classify fields as acquisition-level or series-level
     acquisition_fields, series_varying_fields = _classify_fields(dicom_data, series_params)
+    mark_optional_fields(acquisition_fields)
+    for series in series_list:
+        mark_optional_fields(series["fields"])
     
     # Build result structure
     result = {
