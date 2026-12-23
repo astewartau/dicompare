@@ -494,6 +494,103 @@ def test_enhanced_frames():
         assert "PerFrameFunctionalGroupsSequence" not in r
 
 
+def item(**values) -> Sequence:
+    ds = Dataset()
+    for name, value in values.items():
+        setattr(ds, name, value)
+    return Sequence([ds])
+
+
+def enhanced_with_shared(frames=2, **groups):
+    ds = enhanced(frames=frames)
+    for name, group in groups.items():
+        setattr(ds.SharedFunctionalGroupsSequence[0], name, group)
+    return ds
+
+
+def test_enhanced_shared_groups_are_in_every_frame():
+    # Siemens XA files hold the parameters that no frame changes in the shared groups
+    ds = enhanced_with_shared(
+        MRTimingAndRelatedParametersSequence=item(RepetitionTime=2300.0, FlipAngle=8.0),
+        PixelMeasuresSequence=item(PixelSpacing=[0.5, 0.5], SliceThickness=1.2),
+    )
+    del ds.RepetitionTime, ds.FlipAngle, ds.PixelSpacing
+    rows = load_dicom(write(ds))
+    assert [(r["RepetitionTime"], r["FlipAngle"], r["SliceThickness"], r["PixelSpacing"]) for r in rows] == [
+        (2300.0, 8.0, 1.2, [0.5, 0.5])] * 2
+    # what a frame has itself is still its own, and the coil keeps its columns
+    assert [r["EchoTime"] for r in rows] == [5.0, 10.0]
+    assert rows[0]["MultiCoilElementNames"] == ["H1", "H2"]
+    assert "MultiCoilElementName" not in rows[0]
+
+
+def test_enhanced_shared_values_fill_only_what_is_missing_or_empty():
+    direction = item(DiffusionGradientOrientation=[1.0, 0.0, 0.0])
+    ds = enhanced_with_shared(
+        MRTimingAndRelatedParametersSequence=item(RepetitionTime=2300.0, FlipAngle=8.0),
+        MRDiffusionSequence=item(DiffusionGradientDirectionSequence=direction),
+    )
+    ds.RepetitionTime = None  # an empty element
+    ds.DiffusionGradientOrientation = None
+    ds.FlipAngle = 12.0
+    [row, _] = load_dicom(write(ds))
+    assert (row["RepetitionTime"], row["FlipAngle"]) == (2300.0, 12.0)
+    assert row["DiffusionGradientOrientation"] == [1.0, 0.0, 0.0]
+
+
+def test_enhanced_group_that_may_not_be_shared_is_left_out():
+    ds = enhanced_with_shared(
+        PlaneOrientationSequence=item(ImageOrientationPatient=[1, 0, 0, 0, 1, 0]),  # axial
+        FrameContentSequence=item(FrameAcquisitionDateTime="20230303010203"),
+    )
+    ds.AcquisitionDateTime = "20241103"
+    del ds.ImageOrientationPatient
+    first, second = ds.PerFrameFunctionalGroupsSequence
+    for frame in (first, second):
+        for name in ("PlaneOrientationSequence", "FrameContentSequence"):
+            if name in frame:
+                del frame[name]
+    second.PlaneOrientationSequence = item(ImageOrientationPatient=[0, 1, 0, 0, 0, 1])
+    rows = load_dicom(write(ds))
+    assert [r["AcquisitionPlane"] for r in rows] == ["sagittal", "sagittal"]
+    assert [(r["AcquisitionDate"], r["AcquisitionTime"]) for r in rows] == [("20241103", None)] * 2
+
+
+def test_enhanced_shared_group_of_several_items_is_left_out():
+    mappings = [*item(LUTLabel="T1", RealWorldValueFirstValueMapped=0), *item(LUTLabel="T2", RealWorldValueSlope=3.0)]
+    ds = enhanced_with_shared(RealWorldValueMappingSequence=Sequence(mappings))
+    [row, _] = load_dicom(write(ds))
+    assert "LUTLabel" not in row
+    assert "RealWorldValueSlope" not in row
+
+
+def test_enhanced_shared_nested_values_leave_the_frames_columns():
+    # the anatomy of the whole image is shared, that of the ASL slab is the frame's
+    def region(meaning):
+        return item(CodeValue="1", CodingSchemeDesignator="SCT", CodeMeaning=meaning)
+    ds = enhanced_with_shared(FrameAnatomySequence=item(AnatomicRegionSequence=region("Brain")))
+    for frame in ds.PerFrameFunctionalGroupsSequence:
+        frame.MRArterialSpinLabelingSequence = item(ASLSlabSequence=item(AnatomicRegionSequence=region("Neck")))
+    [row, _] = load_dicom(write(ds))
+    assert row["CodeMeaning"] == "Neck"
+    assert row["AnatomicRegionSequence_CodeMeaning"] == "Brain"
+
+
+def test_enhanced_unreadable_shared_group_is_left_out():
+    ds = enhanced_with_shared(
+        MRTimingAndRelatedParametersSequence=item(RepetitionTime=2300.0),
+        MRAveragesSequence=item(NumberOfAverages=1.0),
+        MRFOVGeometrySequence=item(PercentSampling=77.0, MRAcquisitionFrequencyEncodingSteps=256),
+    )
+    del ds.RepetitionTime
+    data = write(ds)
+    steps = data.index(b"\x18\x00\x58\x90US\x02\x00")
+    broken = data[:steps + 4] + b"FD" + data[steps + 6:]  # an 8-byte type in 2 bytes
+    [row, _] = load_dicom(broken)
+    assert row["RepetitionTime"] == 2300.0
+    assert "PercentSampling" not in row
+
+
 def test_enhanced_acquisition_date_time_split():
     # a date-time without a time gives no AcquisitionTime
     ds = enhanced(frames=1)
