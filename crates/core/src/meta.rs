@@ -303,10 +303,11 @@ fn is_code_or_reference_sequence(kw: &str) -> bool {
         || matches!(kw, "SourceImageSequence" | "DerivationImageSequence" | "SourceInstanceSequence")
 }
 
-fn add_nested(row: &mut Row, nested: &[(String, V)]) -> R<()> {
+/// The values of nested sequences: sequence, leaf name and value.
+fn nested_leaves(nested: &[(String, V)]) -> R<Vec<(&str, String, V)>> {
+    let mut found = Vec::new();
     for (kw, items) in nested {
         let V::List(items) = items else { continue };
-        let prefix_all = is_code_or_reference_sequence(kw);
         let mut leaves = Vec::new();
         for it in items {
             if let V::Dict(d) = it {
@@ -324,9 +325,16 @@ fn add_nested(row: &mut Row, nested: &[(String, V)]) -> R<()> {
         for name in names {
             let mut values: Vec<V> = leaves.iter().map(|l| l.get(&name).cloned().unwrap_or(V::None)).collect();
             let value = if values.len() == 1 { values.pop().unwrap() } else { V::List(values) };
-            let column = if prefix_all || row.contains_key(&name) { format!("{kw}_{name}") } else { name };
-            set(row, &column, value);
+            found.push((kw.as_str(), name, value));
         }
+    }
+    Ok(found)
+}
+
+fn add_nested(row: &mut Row, nested: &[(String, V)]) -> R<()> {
+    for (kw, name, value) in nested_leaves(nested)? {
+        let column = if is_code_or_reference_sequence(kw) || row.contains_key(&name) { format!("{kw}_{name}") } else { name };
+        set(row, &column, value);
     }
     Ok(())
 }
@@ -384,6 +392,118 @@ fn shared_groups(ctx: Ctx, out: &mut Row) -> R<()> {
     Ok(())
 }
 
+/// A functional group's value: its item as a dict, or a list of them.
+fn group_value(ctx: Ctx, v: &PV, nested: &mut Vec<(String, V)>) -> R<V> {
+    let PV::Seq(s) = v else { return raw(v) };
+    let mut items = Vec::new();
+    for it in s.items() {
+        items.push(V::Dict(raw_item_dict(Ctx { ds: it, parent: Some(&ctx) }, nested)?));
+    }
+    Ok(if items.len() == 1 { items.pop().unwrap() } else { V::List(items) })
+}
+
+/// Drop the modifiers and equivalent codes of nested items, at every depth. They
+/// have the attributes of the item they qualify, so one row would mix the two: a
+/// region's meaning with the code of its modifier.
+fn drop_qualifiers(v: &mut V) {
+    match v {
+        V::List(items) => items.iter_mut().for_each(drop_qualifiers),
+        V::Dict(d) => {
+            d.retain(|kw, _| {
+                !matches!(
+                    kw.as_str(),
+                    "AnatomicRegionModifierSequence"
+                        | "PrimaryAnatomicStructureModifierSequence"
+                        | "ContentItemModifierSequence"
+                        | "EquivalentCodeSequence"
+                )
+            });
+            d.values_mut().for_each(drop_qualifiers);
+        }
+        _ => {}
+    }
+}
+
+/// The shared functional groups' values, named as a frame's own: those of the
+/// groups, and those of their nested sequences (sequence, leaf name, value).
+struct SharedValues {
+    values: Vec<(String, V)>,
+    nested: Vec<(String, String, V)>,
+}
+
+/// Left out are
+/// - the coil groups, which [`shared_groups`] reads;
+/// - the additional X-ray sources of a CT, which repeat the attributes of the
+///   first source's groups (PS3.3 C.8.15.3.11);
+/// - groups that a frame has too, and `FrameContentSequence`: neither may be
+///   shared (PS3.3 C.7.6.16.1.1 and C.7.6.16.2.2);
+/// - groups of several items, whose values one row cannot keep apart;
+/// - groups that cannot be read, so they do not cost the file its other values.
+fn shared_values(ctx: Ctx, frames: &[Dataset]) -> R<SharedValues> {
+    let mut shared = SharedValues { values: Vec::new(), nested: Vec::new() };
+    let Some(sfgs) = reader::get_kw(ctx, "SharedFunctionalGroupsSequence")? else { return Ok(shared) };
+    let Some(item) = first_item(&sfgs)? else { return Ok(shared) };
+    let sctx = Ctx { ds: item, parent: Some(&ctx) };
+    for (kw, e) in reader::dir(item) {
+        if matches!(
+            kw,
+            "MRReceiveCoilSequence" | "MRTransmitCoilSequence" | "CTAdditionalXRaySourceSequence" | "FrameContentSequence"
+        ) || frames.iter().any(|f| f.contains(e.tag))
+        {
+            continue;
+        }
+        let read = || -> R<_> {
+            let value = reader::get_by_tag(sctx, e)?;
+            if matches!(&value, PV::Seq(s) if s.items().len() > 1) {
+                return Ok((Row::new(), Vec::new()));
+            }
+            let mut nested = Vec::new();
+            let mut group = Row::new();
+            set(&mut group, kw, group_value(sctx, &value, &mut nested)?);
+            nested.iter_mut().for_each(|(_, items)| drop_qualifiers(items));
+            let leaves = nested_leaves(&nested)?.into_iter().map(|(kw, name, v)| (kw.to_string(), name, v)).collect::<Vec<_>>();
+            Ok((process_metadata(&group)?, leaves))
+        };
+        if let Ok((group, leaves)) = read() {
+            shared.values.extend(group.into_iter().filter(|(name, v)| !is_missing(name, Some(v))));
+            shared.nested.extend(leaves.into_iter().filter(|(_, name, v)| !is_missing(name, Some(v))));
+        }
+    }
+    Ok(shared)
+}
+
+/// No value, or only empty ones. An empty element that is not text can read as
+/// "None"; in a text column that is the file's own word.
+fn is_missing(column: &str, v: Option<&V>) -> bool {
+    match v {
+        Some(V::Str(s)) if s == "None" => {
+            let keyword = column.rsplit('_').next().unwrap();
+            !dict::tag_for_keyword(keyword).and_then(dict::dictionary_vr).is_some_and(reader::is_text_vr)
+        }
+        Some(V::List(items)) => items.iter().all(|i| is_missing(column, Some(i))),
+        _ => is_empty_like(v),
+    }
+}
+
+/// Add the shared values that a frame's row lacks or has empty. What the row
+/// has keeps its value and its name.
+fn add_shared(row: &mut Row, shared: &SharedValues) {
+    let lacks = |row: &Row, column: &str| is_missing(column, row.get(column));
+    for (name, value) in &shared.values {
+        if lacks(row, name) {
+            set(row, name, value.clone());
+        }
+    }
+    for (kw, name, value) in &shared.nested {
+        let qualified = format!("{kw}_{name}");
+        if !is_code_or_reference_sequence(kw) && lacks(row, name) {
+            set(row, name, value.clone());
+        } else if lacks(row, &qualified) {
+            set(row, &qualified, value.clone());
+        }
+    }
+}
+
 fn enhanced_rows(ctx: Ctx) -> R<Vec<Row>> {
     let mut common = Row::new();
     for e in &ctx.ds.elems {
@@ -399,6 +519,7 @@ fn enhanced_rows(ctx: Ctx) -> R<Vec<Row>> {
     }
     let pf = reader::value(ctx, ctx.ds.get(PER_FRAME).unwrap())?;
     let PV::Seq(frames) = &pf else { return skip("not supported: PerFrameFunctionalGroupsSequence is not a sequence") };
+    let shared = shared_values(ctx, frames.items())?;
     let mut rows = Vec::new();
     for (idx, frame) in frames.items().iter().enumerate() {
         let fctx = Ctx { ds: frame, parent: Some(&ctx) };
@@ -406,21 +527,7 @@ fn enhanced_rows(ctx: Ctx) -> R<Vec<Row>> {
         let mut nested = Vec::new();
         for (kw, e) in reader::dir(frame) {
             let v = reader::get_by_tag(fctx, e)?;
-            let val = match &v {
-                PV::Seq(s) if !s.items().is_empty() => {
-                    if s.items().len() == 1 {
-                        V::Dict(raw_item_dict(Ctx { ds: &s.items()[0], parent: Some(&fctx) }, &mut nested)?)
-                    } else {
-                        let mut l = Vec::new();
-                        for it in s.items() {
-                            l.push(V::Dict(raw_item_dict(Ctx { ds: it, parent: Some(&fctx) }, &mut nested)?));
-                        }
-                        V::List(l)
-                    }
-                }
-                other => raw(other)?,
-            };
-            set(&mut fd, kw, val);
+            set(&mut fd, kw, group_value(fctx, &v, &mut nested)?);
         }
         set(&mut fd, "FrameIndex", V::Int(idx as i128));
         let mut merged = common.clone();
@@ -429,6 +536,7 @@ fn enhanced_rows(ctx: Ctx) -> R<Vec<Row>> {
         }
         let mut row = process_metadata(&merged)?;
         add_nested(&mut row, &nested)?;
+        add_shared(&mut row, &shared);
         rows.push(row);
     }
     Ok(rows)
