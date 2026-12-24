@@ -402,6 +402,28 @@ fn group_value(ctx: Ctx, v: &PV, nested: &mut Vec<(String, V)>) -> R<V> {
     Ok(if items.len() == 1 { items.pop().unwrap() } else { V::List(items) })
 }
 
+/// Drop the modifiers and equivalent codes of nested items, at every depth. They
+/// have the attributes of the item they qualify, so one row would mix the two: a
+/// region's meaning with the code of its modifier.
+fn drop_qualifiers(v: &mut V) {
+    match v {
+        V::List(items) => items.iter_mut().for_each(drop_qualifiers),
+        V::Dict(d) => {
+            d.retain(|kw, _| {
+                !matches!(
+                    kw.as_str(),
+                    "AnatomicRegionModifierSequence"
+                        | "PrimaryAnatomicStructureModifierSequence"
+                        | "ContentItemModifierSequence"
+                        | "EquivalentCodeSequence"
+                )
+            });
+            d.values_mut().for_each(drop_qualifiers);
+        }
+        _ => {}
+    }
+}
+
 /// The shared functional groups' values, named as a frame's own: those of the
 /// groups, and those of their nested sequences (sequence, leaf name, value).
 struct SharedValues {
@@ -411,8 +433,10 @@ struct SharedValues {
 
 /// Left out are
 /// - the coil groups, which [`shared_groups`] reads;
+/// - the additional X-ray sources of a CT, which repeat the attributes of the
+///   first source's groups (PS3.3 C.8.15.3.11);
 /// - groups that a frame has too, and `FrameContentSequence`: neither may be
-///   shared (PS3.3 C.7.6.16.1.1 and A.36.2.4);
+///   shared (PS3.3 C.7.6.16.1.1 and C.7.6.16.2.2);
 /// - groups of several items, whose values one row cannot keep apart;
 /// - groups that cannot be read, so they do not cost the file its other values.
 fn shared_values(ctx: Ctx, frames: &[Dataset]) -> R<SharedValues> {
@@ -421,8 +445,10 @@ fn shared_values(ctx: Ctx, frames: &[Dataset]) -> R<SharedValues> {
     let Some(item) = first_item(&sfgs)? else { return Ok(shared) };
     let sctx = Ctx { ds: item, parent: Some(&ctx) };
     for (kw, e) in reader::dir(item) {
-        if matches!(kw, "MRReceiveCoilSequence" | "MRTransmitCoilSequence" | "FrameContentSequence")
-            || frames.iter().any(|f| f.contains(e.tag))
+        if matches!(
+            kw,
+            "MRReceiveCoilSequence" | "MRTransmitCoilSequence" | "CTAdditionalXRaySourceSequence" | "FrameContentSequence"
+        ) || frames.iter().any(|f| f.contains(e.tag))
         {
             continue;
         }
@@ -434,24 +460,35 @@ fn shared_values(ctx: Ctx, frames: &[Dataset]) -> R<SharedValues> {
             let mut nested = Vec::new();
             let mut group = Row::new();
             set(&mut group, kw, group_value(sctx, &value, &mut nested)?);
+            nested.iter_mut().for_each(|(_, items)| drop_qualifiers(items));
             let leaves = nested_leaves(&nested)?.into_iter().map(|(kw, name, v)| (kw.to_string(), name, v)).collect::<Vec<_>>();
             Ok((process_metadata(&group)?, leaves))
         };
         if let Ok((group, leaves)) = read() {
-            shared.values.extend(group.into_iter().filter(|(_, v)| !is_empty_like(Some(v))));
-            shared.nested.extend(leaves.into_iter().filter(|(.., v)| !is_empty_like(Some(v))));
+            shared.values.extend(group.into_iter().filter(|(name, v)| !is_missing(name, Some(v))));
+            shared.nested.extend(leaves.into_iter().filter(|(_, name, v)| !is_missing(name, Some(v))));
         }
     }
     Ok(shared)
 }
 
-/// Add the shared values that a frame's row lacks or has empty (an empty
-/// element reads as "None"). What the row has keeps its value and its name.
-fn add_shared(row: &mut Row, shared: &SharedValues) {
-    fn lacks(row: &Row, column: &str) -> bool {
-        let current = row.get(column);
-        is_empty_like(current) || matches!(current, Some(V::Str(s)) if s == "None")
+/// No value, or only empty ones. An empty element that is not text can read as
+/// "None"; in a text column that is the file's own word.
+fn is_missing(column: &str, v: Option<&V>) -> bool {
+    match v {
+        Some(V::Str(s)) if s == "None" => {
+            let keyword = column.rsplit('_').next().unwrap();
+            !dict::tag_for_keyword(keyword).and_then(dict::dictionary_vr).is_some_and(reader::is_text_vr)
+        }
+        Some(V::List(items)) => items.iter().all(|i| is_missing(column, Some(i))),
+        _ => is_empty_like(v),
     }
+}
+
+/// Add the shared values that a frame's row lacks or has empty. What the row
+/// has keeps its value and its name.
+fn add_shared(row: &mut Row, shared: &SharedValues) {
+    let lacks = |row: &Row, column: &str| is_missing(column, row.get(column));
     for (name, value) in &shared.values {
         if lacks(row, name) {
             set(row, name, value.clone());

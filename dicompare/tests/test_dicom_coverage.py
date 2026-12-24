@@ -538,6 +538,32 @@ def test_enhanced_shared_values_fill_only_what_is_missing_or_empty():
     assert row["DiffusionGradientOrientation"] == [1.0, 0.0, 0.0]
 
 
+def test_enhanced_shared_empty_elements_give_no_columns():
+    no_value = item(SpecificAbsorptionRateValue=None)
+    ds = enhanced_with_shared(
+        MRTimingAndRelatedParametersSequence=item(
+            GradientEchoTrainLength=None, SpecificAbsorptionRateSequence=Sequence([*no_value, *no_value])),
+        MRDiffusionSequence=item(DiffusionGradientDirectionSequence=item(DiffusionGradientOrientation=None)),
+    )
+    [row, _] = load_dicom(write(ds))
+    assert not {"GradientEchoTrainLength", "SpecificAbsorptionRateValue"} & set(row)
+    assert not [c for c in row if c.startswith("DiffusionGradientDirectionSequence")]
+
+
+def test_enhanced_text_none_is_a_value():
+    def code(meaning):
+        return item(CodeValue="1", CodingSchemeDesignator="SCT", CodeMeaning=meaning)
+    ds = enhanced_with_shared(
+        RealWorldValueMappingSequence=item(LUTLabel="None", MeasurementUnitsCodeSequence=code("None")),
+        FrameAnatomySequence=item(AnatomicRegionSequence=code("Brain")),
+    )
+    for frame in ds.PerFrameFunctionalGroupsSequence:
+        frame.MRArterialSpinLabelingSequence = item(ASLSlabSequence=item(AnatomicRegionSequence=code("None")))
+    [row, _] = load_dicom(write(ds))
+    assert (row["LUTLabel"], row["MeasurementUnitsCodeSequence_CodeMeaning"]) == ("None", "None")
+    assert (row["CodeMeaning"], row["AnatomicRegionSequence_CodeMeaning"]) == ("None", "Brain")
+
+
 def test_enhanced_group_that_may_not_be_shared_is_left_out():
     ds = enhanced_with_shared(
         PlaneOrientationSequence=item(ImageOrientationPatient=[1, 0, 0, 0, 1, 0]),  # axial
@@ -564,6 +590,24 @@ def test_enhanced_shared_group_of_several_items_is_left_out():
     assert "RealWorldValueSlope" not in row
 
 
+def test_enhanced_shared_additional_xray_source_does_not_replace_the_first():
+    ds = enhanced_with_shared(
+        CTExposureSequence=item(XRayTubeCurrentInmA=200.0),
+        CTXRayDetailsSequence=item(KVP=120.0),
+        CTAdditionalXRaySourceSequence=item(KVP=80.0, XRayTubeCurrentInmA=300.0),
+    )
+    [row, _] = load_dicom(write(ds))
+    assert (row["KVP"], row["XRayTubeCurrentInmA"]) == (120.0, 200.0)
+
+
+def test_enhanced_shared_code_is_named_after_its_sequence():
+    units = item(CodeValue="ms", CodingSchemeDesignator="UCUM", CodeMeaning="milliseconds")
+    ds = enhanced_with_shared(RealWorldValueMappingSequence=item(MeasurementUnitsCodeSequence=units))
+    [row, _] = load_dicom(write(ds))
+    assert row["MeasurementUnitsCodeSequence_CodeValue"] == "ms"
+    assert "CodeValue" not in row
+
+
 def test_enhanced_shared_nested_values_leave_the_frames_columns():
     # the anatomy of the whole image is shared, that of the ASL slab is the frame's
     def region(meaning):
@@ -574,6 +618,20 @@ def test_enhanced_shared_nested_values_leave_the_frames_columns():
     [row, _] = load_dicom(write(ds))
     assert row["CodeMeaning"] == "Neck"
     assert row["AnatomicRegionSequence_CodeMeaning"] == "Brain"
+
+
+def test_enhanced_shared_region_does_not_mix_with_its_modifier():
+    region = item(URNCodeValue="http://snomed.info/id/12738006", CodeMeaning="Brain")
+    region[0].AnatomicRegionModifierSequence = item(
+        CodeValue="264217000", CodingSchemeDesignator="SCT", CodeMeaning="Superior")
+    slab = item(AnatomicRegionSequence=region)
+    for groups in (
+        {"FrameAnatomySequence": item(AnatomicRegionSequence=region)},
+        {"MRArterialSpinLabelingSequence": item(ASLSlabSequence=slab)},  # a level deeper
+    ):
+        [row, _] = load_dicom(write(enhanced_with_shared(**groups)))
+        assert (row["CodeMeaning"], row["URNCodeValue"]) == ("Brain", "http://snomed.info/id/12738006")
+        assert "CodeValue" not in row  # only the modifier has one
 
 
 def test_enhanced_unreadable_shared_group_is_left_out():
@@ -587,7 +645,7 @@ def test_enhanced_unreadable_shared_group_is_left_out():
     steps = data.index(b"\x18\x00\x58\x90US\x02\x00")
     broken = data[:steps + 4] + b"FD" + data[steps + 6:]  # an 8-byte type in 2 bytes
     [row, _] = load_dicom(broken)
-    assert row["RepetitionTime"] == 2300.0
+    assert (row["RepetitionTime"], row["NumberOfAverages"]) == (2300.0, 1.0)
     assert "PercentSampling" not in row
 
 

@@ -629,12 +629,17 @@ fn pixel_rep_is_unsigned(ctx: Ctx) -> R<bool> {
     }
 }
 
+/// Text: an empty element is an empty string, not None.
+pub fn is_text_vr(vr: &str) -> bool {
+    matches!(vr, "AE" | "AS" | "CS" | "DA" | "DT" | "TM" | "UI" | "UR" | "LO" | "LT" | "PN" | "SH" | "ST" | "UC" | "UT")
+}
+
 fn empty_value<'a, 'b>(vr: &str, kind: Kind) -> PV<'a, 'b> {
     match kind {
         Kind::SQ => PV::Seq(SeqVal::Owned(Vec::new())),
         Kind::PN => PV::PN(String::new()),
         _ => {
-            if matches!(vr, "AE" | "AS" | "CS" | "DA" | "DT" | "TM" | "UI" | "UR" | "LO" | "LT" | "SH" | "ST" | "UC" | "UT") {
+            if is_text_vr(vr) {
                 PV::Str(String::new())
             } else {
                 PV::None
